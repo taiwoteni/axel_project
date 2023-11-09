@@ -1,0 +1,29 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "axel_project",
+            "request": "launch",
+            "type": "dart"
+        },
+        {
+            "name": "axel_project (profile mode)",
+            "request": "launch",
+            "type": "dart",
+            "flutterMode": "profile"
+        },
+        {
+            "name": "axel_project (release mode)",
+            "request": "launch",
+            "type": "dart",
+            "flutterMode": "release"
+        },
+        {
+            "name": "Flutter (Nokia C1)",
+            "program": "lib/main.dart",
+            "deviceId": "A00000K150120300887",
+            "request": "launch",
+            "type": "dart"
+        },
+    ]
+}

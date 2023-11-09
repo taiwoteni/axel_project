@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "539622284033",
+    "firebase_url": "https://axel-2023-default-rtdb.firebaseio.com",
+    "project_id": "axel-2023",
+    "storage_bucket": "axel-2023.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:539622284033:android:ead30186f6a7243b775900",
+        "android_client_info": {
+          "package_name": "com.tenitaiwo.axel_project"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "539622284033-uos4a0vfgbfvm5hbaaum5shvmtvjl0ub.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAco4VB3TFsIIxLUX0SiuJmFyfyAD5nCQI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "539622284033-uos4a0vfgbfvm5hbaaum5shvmtvjl0ub.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
