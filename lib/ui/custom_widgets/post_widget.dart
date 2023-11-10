@@ -440,7 +440,7 @@ class _PostWidgetState extends State<PostWidget> {
                         ? widget.post["name"].toString()
                         : user["nickname"].toString() + " ",
                     style:
-                    GoogleFonts.varelaRound(fontWeight: FontWeight.w700)),
+                    GoogleFonts.varelaRound(fontWeight: FontWeight.w500)),
                 ...text_parts
               ]),
         ),
@@ -493,7 +493,7 @@ class _PostWidgetState extends State<PostWidget> {
         StoryWidget(boxDec: usermap.containsKey("profile")? customImageDec(usermap["profile"].toString()):defaultImageDec(), size: 24, second_spacing: 0,first_spacing: 0,),
        Gap(10),
        Flexible(child:  GestureDetector(
-         onTap: ()=>Navigator.of(context).push(MaterialPageRoute(builder: (context) => CommentPage(ref:"posts/${widget.post["uid"]}/${widget.post["key"]}/comments", usermap: usermap,),)),
+         onTap: ()=>Navigator.of(context).push(MaterialPageRoute(builder: (context) => CommentPage(ref:"posts/${widget.post["uid"]}/${widget.post["key"]}/comments", usermap: usermap, has_comments: comment_list.length>0),)),
          child: Container(width: double.maxFinite, padding: EdgeInsets.symmetric(horizontal: 15, vertical: 10), decoration: BoxDecoration(color: Theme.of(context).colorScheme.tertiary, borderRadius: BorderRadius.circular(25)),
             child: Text("Add Comment", style: GoogleFonts.varelaRound(color: Theme.of(context).colorScheme.secondary, fontSize: 11)),),),
         )
@@ -519,11 +519,11 @@ class _PostWidgetState extends State<PostWidget> {
         if (mentionRegex.hasMatch(part) || hashRegex.hasMatch(part) || linkRegex.hasMatch(part)) {
           return TextSpan(
               text: part + ' ',
-              style: GoogleFonts.varelaRound(color: Colors.blue, fontWeight: FontWeight.w200));
+              style: GoogleFonts.varelaRound(color: Colors.blue, fontWeight: FontWeight.normal));
         } else {
           return TextSpan(
               text: part + ' ',
-              style: GoogleFonts.varelaRound(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w200));
+              style: GoogleFonts.varelaRound(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.normal));
         }
       }).toList();
     }

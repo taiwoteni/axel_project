@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:axel_project/ui/custom_widgets/verified_icon.dart';
 import 'package:gap/gap.dart';
+import 'package:lottie/lottie.dart';
 
 import 'header_text.dart';
 import 'story_widget.dart';
@@ -15,7 +17,8 @@ import 'image_decorations.dart';
 class CommentPage extends StatefulWidget {
   final Map<dynamic,dynamic> usermap;
   final String ref;
-  CommentPage({super.key, required this.ref, required this.usermap});
+  bool has_comments;
+  CommentPage({super.key, required this.ref, required this.usermap, this.has_comments = false});
 
   @override
   State<CommentPage> createState() => _CommentPageState();
@@ -26,12 +29,7 @@ class _CommentPageState extends State<CommentPage> {
   Map<dynamic, dynamic> usermap = {};
   List<Map<dynamic, dynamic>> comment_list = [];
   DatabaseReference comment_ref = FirebaseDatabase.instance.ref("handles");
-
-  void initializeUserdata() async {
-    final SharedPreferences user_store = await SharedPreferences.getInstance();
-    String gsonString = user_store.getString("userdata").toString();
-    usermap = json.decode(gsonString);
-  }
+  late StreamSubscription<DatabaseEvent> comment_subscription;
 
   @override
   void initState() {
@@ -41,10 +39,10 @@ class _CommentPageState extends State<CommentPage> {
     fetch_comments();
 
   }
-
   @override
   void dispose() {
     comment_controller.dispose();
+    comment_subscription.cancel();
     super.dispose();
   }
 
@@ -55,203 +53,247 @@ class _CommentPageState extends State<CommentPage> {
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         backgroundColor: Theme.of(context).colorScheme.background,
-        appBar: PreferredSize(
-          preferredSize: Size.fromHeight(70),
-          child: Container(
-            width: MediaQuery.of(context).size.width,
-            padding: const EdgeInsets.only(left: 9,bottom: 10, right: 20),
-            alignment: Alignment.bottomCenter,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                IconButton(
-                    onPressed: ()=>Navigator.pop(context),
-                    icon: Icon(
-                      Icons.arrow_back_rounded,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    iconSize: 27),
-                Text( "Comments",style: GoogleFonts.varelaRound(
-                    fontSize: 19, color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w900)),
-              ],
-            ),
-          ),
-
-        ),
-        body: Container(
-          width: double.maxFinite,
-          height: double.maxFinite,
-          child:SingleChildScrollView(
-            scrollDirection: Axis.vertical,
-            physics: const AlwaysScrollableScrollPhysics(),
-            child:Column(
-              mainAxisSize: MainAxisSize.max,
-              children: [
-                Gap(30),
-                ...List.generate(comment_list.length, (index) {
-                  bool show_profile_and_name = false;
-                  BorderRadius radius;
-                  double top_left = 25;
-                  double bottom_left = 25;
-                  double bottom_right = 25;
-                  double top_right = 25;
-
-
-                  if(index==0){
-                    show_profile_and_name = true;
-                    bottom_left =0;
-                  }
-                  else{
-                    //if the user who posted the previous comment is not the same as the current comment:
-                    if(comment_list[index]["uid"].toString() != comment_list[index-1]["uid"].toString()){
-                      show_profile_and_name = true;
-                    }
-
-                    //if the comment is not the last comment:
-                    if(index+1 <comment_list.length){
-                      //if the user who posted the next comment is not the same as the current comment:
-                      if(comment_list[index]["uid"].toString() != comment_list[index+1]["uid"].toString()){
-                        top_left = 0;
-                      }
-                    }
-                    else{
-                      top_left=0;
-                    }
-                  }
-
-                  //that is if the comment isn't the last one
-                  // if(index<comment_list.length-1){
-                  //   //then by default the top corners are 25;
-                  //   if(index!=0){
-                  //     //if the sender of the next message is equal to the sender of the current message?
-                  //     if(comment_list[index+1]["uid"].toString() == comment_list[index]["uid"]){
-                  //       //then by default the corners are 25
-                  //       //then if the sender of the previous comment is not equal to the current comment's sender
-                  //       if(comment_list[index-1]["uid"].toString() != comment_list[index]["uid"].toString()){
-                  //         if(comment_list[index]["uid"].toString()==usermap["uid"].toString()){bottom_right=0;}else{bottom_left=0;}
-                  //       }
-                  //
-                  //     }
-                  //     else{
-                  //       //else if not, if the sender is not the current user using the phone?
-                  //       if(index == comment_list.length-2) {
-                  //         if (comment_list[index]["uid"].toString() == usermap["uid"].toString()) {
-                  //           top_right = 0;
-                  //         } else {
-                  //           top_left = 0;
-                  //         }
-                  //       }
-                  //       else{
-                  //         if(comment_list[index +1]["uid"].toString() != comment_list[index]["uid"].toString()){
-                  //           if (comment_list[index]["uid"].toString() == usermap["uid"].toString()) {
-                  //             top_right = 0;
-                  //           } else {
-                  //             top_left = 0;
-                  //           }
-                  //         }
-                  //       }
-                  //
-                  //     }
-                  //   }
-                  //   else{
-                  //     if(comment_list[0]["uid"].toString() == usermap["uid"].toString()){bottom_right=0;}else{bottom_left=0;}
-                  //   }
-                  // }
-                  // else{
-                  //   if(index !=0){
-                  //     //if the user of the previous comment  is equal to the user of the current comment?
-                  //     if(comment_list[index]["uid"].toString() == comment_list[index-1]["uid"].toString()){
-                  //       if(comment_list[index]["uid"].toString()==usermap["uid"].toString()){top_right=0;}else{top_left=0;}
-                  //
-                  //     }else{ if(comment_list[index]["uid"].toString()==usermap["uid"].toString()){bottom_right=0;}else{bottom_left=0;}}
-                  //   }
-                  //   else {
-                  //     if (comment_list[index]["uid"].toString() == usermap["uid"].toString()) {bottom_right = 0;} else {bottom_left = 0;}
-                  //   }
-                  // }
-
-                  radius = BorderRadius.only(bottomLeft: Radius.circular(bottom_left), bottomRight: Radius.circular(bottom_right), topLeft: Radius.circular(top_left), topRight: Radius.circular(top_right));
-
-
-                  return Padding(
-                    padding: EdgeInsets.only(bottom: 0, top: !show_profile_and_name?3:7),
-                    child: CommentWidget(comment: comment_list[index], border_radius: radius, show_profile_and_name : show_profile_and_name),
-                  );
-                }),
-              ],
-            ),
-          ),
-        ),
-        bottomNavigationBar: BottomAppBar(
-          color: Theme.of(context).colorScheme.background,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Divider(),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: StoryWidget(
-                        boxDec: usermap.containsKey("profile")
-                            ? customImageDec(usermap["profile"].toString())
-                            : defaultImageDec(),
-                        size: 30,
-                        first_spacing: 0,
-                        second_spacing: 0),
-                  ),
-                  Expanded(
-                    child: Container(
-                      constraints: BoxConstraints(
-                        maxHeight: 400,
-                      ),
-                      child: TextFormField(
-                        style: GoogleFonts.varelaRound(
-                            color: Theme.of(context).colorScheme.primary,
-                            fontWeight: FontWeight.w500,
-                            fontSize: 12),
-                        controller: comment_controller,
-                        maxLines: null,
-                        scrollPhysics: AlwaysScrollableScrollPhysics(),
-                        decoration: InputDecoration(
-                            border: InputBorder.none,
-                            hintText: "Type Your Comment",
-                            hintStyle: GoogleFonts.varelaRound(
-                                color: Theme.of(context).colorScheme.secondary, fontWeight: FontWeight.w500),
-                            filled: true,
-                            fillColor: Colors.transparent,
-                            contentPadding: EdgeInsets.zero),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
-                    child: GestureDetector(
-                      onTap: ()=>send_comment(),
-                      child: Icon(
-                        Icons.send_rounded,
-                        color: Theme.of(context).colorScheme.primary,
-                        size: 25,
-                      ),
-                    ),
-                  )
-                ],
-              )
-            ],
-          ),
-        ),
+        appBar: app_bar(),
+        body: comment_list.length>0? comments(): no_comment(),
+        bottomNavigationBar: bottom_app_bar(),
       ),
     );
   }
 
+  // Widgets
+  PreferredSizeWidget app_bar(){
+    return PreferredSize(
+      preferredSize: Size.fromHeight(70),
+      child: Container(
+        width: MediaQuery.of(context).size.width,
+        padding: const EdgeInsets.only(left: 9,bottom: 10, right: 20),
+        alignment: Alignment.bottomCenter,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            IconButton(
+                onPressed: ()=>Navigator.pop(context),
+                icon: Icon(
+                  Icons.arrow_back_rounded,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                iconSize: 27),
+            Text( "Comments",style: GoogleFonts.varelaRound(
+                fontSize: 19, color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w900)),
+          ],
+        ),
+      ),
+
+    );
+  }
+  Widget comments(){
+    return Container(
+      width: double.maxFinite,
+      height: double.maxFinite,
+      child:SingleChildScrollView(
+        scrollDirection: Axis.vertical,
+        physics: const AlwaysScrollableScrollPhysics(),
+        child:Column(
+          mainAxisSize: MainAxisSize.max,
+          children: [
+            Gap(30),
+            ...List.generate(comment_list.length, (index) {
+
+              final comment = comment_list[index];
+              bool show_profile_and_name = false;
+              BorderRadius radius;
+              double top_left = 25;
+              double bottom_left = 25;
+              double bottom_right = 25;
+              double top_right = 25;
+
+
+              if(index==0){
+                show_profile_and_name = true;
+                bottom_left =0;
+              }
+              else{
+                //if the user who posted the previous comment is not the same as the current comment:
+                if(comment_list[index]["uid"].toString() != comment_list[index-1]["uid"].toString()){
+                  show_profile_and_name = true;
+                }
+
+                //if the comment is not the last comment:
+                if(index+1 <comment_list.length){
+                  //if the user who posted the next comment is not the same as the current comment:
+                  if(comment_list[index]["uid"].toString() != comment_list[index+1]["uid"].toString()){
+                    top_left = 0;
+                  }
+                }
+                else{
+                  top_left=0;
+                }
+              }
+              //that is if the comment isn't the last one
+              // if(index<comment_list.length-1){
+              //   //then by default the top corners are 25;
+              //   if(index!=0){
+              //     //if the sender of the next message is equal to the sender of the current message?
+              //     if(comment_list[index+1]["uid"].toString() == comment_list[index]["uid"]){
+              //       //then by default the corners are 25
+              //       //then if the sender of the previous comment is not equal to the current comment's sender
+              //       if(comment_list[index-1]["uid"].toString() != comment_list[index]["uid"].toString()){
+              //         if(comment_list[index]["uid"].toString()==usermap["uid"].toString()){bottom_right=0;}else{bottom_left=0;}
+              //       }
+              //
+              //     }
+              //     else{
+              //       //else if not, if the sender is not the current user using the phone?
+              //       if(index == comment_list.length-2) {
+              //         if (comment_list[index]["uid"].toString() == usermap["uid"].toString()) {
+              //           top_right = 0;
+              //         } else {
+              //           top_left = 0;
+              //         }
+              //       }
+              //       else{
+              //         if(comment_list[index +1]["uid"].toString() != comment_list[index]["uid"].toString()){
+              //           if (comment_list[index]["uid"].toString() == usermap["uid"].toString()) {
+              //             top_right = 0;
+              //           } else {
+              //             top_left = 0;
+              //           }
+              //         }
+              //       }
+              //
+              //     }
+              //   }
+              //   else{
+              //     if(comment_list[0]["uid"].toString() == usermap["uid"].toString()){bottom_right=0;}else{bottom_left=0;}
+              //   }
+              // }
+              // else{
+              //   if(index !=0){
+              //     //if the user of the previous comment  is equal to the user of the current comment?
+              //     if(comment_list[index]["uid"].toString() == comment_list[index-1]["uid"].toString()){
+              //       if(comment_list[index]["uid"].toString()==usermap["uid"].toString()){top_right=0;}else{top_left=0;}
+              //
+              //     }else{ if(comment_list[index]["uid"].toString()==usermap["uid"].toString()){bottom_right=0;}else{bottom_left=0;}}
+              //   }
+              //   else {
+              //     if (comment_list[index]["uid"].toString() == usermap["uid"].toString()) {bottom_right = 0;} else {bottom_left = 0;}
+              //   }
+              // }
+
+              radius = BorderRadius.only(bottomLeft: Radius.circular(bottom_left), bottomRight: Radius.circular(bottom_right), topLeft: Radius.circular(top_left), topRight: Radius.circular(top_right));
+
+
+              return Padding(
+                padding: EdgeInsets.only(bottom: 0, top: !show_profile_and_name?3:7),
+                child: CommentWidget(comment: comment, border_radius: radius, show_profile_and_name : show_profile_and_name, usermap: usermap, key: UniqueKey(),),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+  Widget no_comment(){
+    return Container(
+      width: double.maxFinite,
+      height: double.maxFinite,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Lottie.asset(
+            repeat: false,
+            alignment: Alignment.center,
+            !widget.has_comments?"lottie/no_comment.json":"lottie/second_loading.json",
+            height: 170,
+            width: double.maxFinite,
+            fit: BoxFit.contain
+          ),
+          Gap(10),
+          !widget.has_comments?Text("No Comments \n Post a Comment", textAlign: TextAlign.center,
+          style: GoogleFonts.varelaRound(
+            fontSize: 14, color: Theme.of(context).colorScheme.primary,
+          ),):Gap(0)
+        ],
+      ),
+    );
+  }
+  Widget bottom_app_bar(){
+    return BottomAppBar(
+      color: Theme.of(context).colorScheme.background,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Divider(),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: StoryWidget(
+                    boxDec: usermap.containsKey("profile")
+                        ? customImageDec(usermap["profile"].toString())
+                        : defaultImageDec(),
+                    size: 30,
+                    first_spacing: 0,
+                    second_spacing: 0),
+              ),
+              Expanded(
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxHeight: 400,
+                  ),
+                  child: TextFormField(
+                    style: GoogleFonts.varelaRound(
+                        color: Theme.of(context).colorScheme.primary,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 12),
+                    controller: comment_controller,
+                    maxLines: null,
+                    scrollPhysics: AlwaysScrollableScrollPhysics(),
+                    decoration: InputDecoration(
+                        border: InputBorder.none,
+                        hintText: "Type Your Comment",
+                        hintStyle: GoogleFonts.varelaRound(
+                            color: Theme.of(context).colorScheme.secondary, fontWeight: FontWeight.w500),
+                        filled: true,
+                        fillColor: Colors.transparent,
+                        contentPadding: EdgeInsets.zero),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
+                child: GestureDetector(
+                  onTap: ()=>send_comment(),
+                  child: Icon(
+                    Icons.send_rounded,
+                    color: Theme.of(context).colorScheme.primary,
+                    size: 25,
+                  ),
+                ),
+              )
+            ],
+          )
+        ],
+      ),
+    );
+  }
+
+  //methods and voids
+  void initializeUserdata() async {
+    final SharedPreferences user_store = await SharedPreferences.getInstance();
+    String gsonString = user_store.getString("userdata").toString();
+    usermap = json.decode(gsonString);
+  }
   Future<void> send_comment()async{
     final String text =  comment_controller.text.toString();
-    final String key = comment_ref.push().key.toString();
+    final String key = comment_ref.child(widget.ref).push().key.toString();
     Map<dynamic, dynamic> comment = {
       "name": usermap["nickname"].toString(),
       "time": DateTime.now().toString(),
+      "uid": usermap["uid"].toString(),
       "comment": text,
       "key": key,
     };
@@ -259,7 +301,7 @@ class _CommentPageState extends State<CommentPage> {
       comment["profile"] = usermap["profile"].toString();
     }
     if (usermap.containsKey("verified")) {
-      comment["verified"] = usermap["verified"].toString();
+      comment["verified"] = usermap["verified"];
     }
     comment_ref.child(widget.ref).child(key).set(comment).whenComplete(() {
       // SnackBar snackBar = SnackBar(
@@ -280,12 +322,25 @@ class _CommentPageState extends State<CommentPage> {
       //   backgroundColor: Colors.blue,
       // );
       // ScaffoldMessenger.of(context).showSnackBar(snackBar);
-      comment_controller.text = "";
+      setState(() {
+        comment_controller.text = "";
+
+      });
     });
   }
   Future<void> fetch_comments() async {
-    comment_ref.child(widget.ref).onValue.listen((event) {
+    comment_subscription = comment_ref.child(widget.ref).onValue.listen((event) {
       DataSnapshot snapshot = event.snapshot;
+      if(snapshot.children.length==0){
+        setState(() {
+          widget.has_comments = false;
+        });
+      }
+      else{
+        setState(() {
+          widget.has_comments = false;
+        });
+      }
       List<Map<dynamic, dynamic>> comments = [];
       for (final child in snapshot.children) {
         final Map<dynamic, dynamic> _comment = child.value as Map<dynamic, dynamic>;
@@ -294,17 +349,16 @@ class _CommentPageState extends State<CommentPage> {
       comments.sort((a, b) {
         return b["time"].toString().compareTo(a["time"].toString());
       });
-      setState(() {
-        comment_list = comments;
-      });
+      comment_list = comments;
+      setState(() {});
     });
   }
 
 }
 class CommentWidget extends StatefulWidget {
-  final Map<dynamic, dynamic> comment;
+  final Map<dynamic, dynamic> comment, usermap;
   var border_radius, show_profile_and_name;
-  CommentWidget({super.key, required this.comment, required this.border_radius, this.show_profile_and_name});
+  CommentWidget({super.key, required this.comment, required this.border_radius, this.show_profile_and_name, required this.usermap});
 
   @override
   State<CommentWidget> createState() => _CommentWidgetState();
@@ -312,17 +366,9 @@ class CommentWidget extends StatefulWidget {
 class _CommentWidgetState extends State<CommentWidget> {
   bool has_loaded_data = false;
   Map<dynamic, dynamic> user = {};
-  Map<dynamic, dynamic> comment = {};
-  Map<dynamic, dynamic> usermap = {};
   var border_radius;
   bool is_expanded = false;
 
-  void initializeUserdata() async {
-    final SharedPreferences user_store = await SharedPreferences.getInstance();
-    String gsonString = user_store.getString("userdata").toString();
-    usermap = json.decode(gsonString);
-
-  }
 
   Future<void> check_for_updated_user() async {
     FirebaseDatabase.instance.ref("users").onValue.listen((event) {
@@ -342,15 +388,16 @@ class _CommentWidgetState extends State<CommentWidget> {
 
   @override
   void initState() {
-    comment = widget.comment;
+
     border_radius = widget.border_radius;
-    initializeUserdata();
     check_for_updated_user();
     super.initState();
   }
 
   @override
   Widget build(BuildContext context) {
+    final usermap = widget.usermap;
+    final comment = widget.comment;
     var unread_colors = <Color>[Colors.blue, Colors.blue];
     var recipient_colors= <Color>[Theme.of(context).colorScheme.tertiary, Theme.of(context).colorScheme.tertiary];
 
@@ -366,7 +413,7 @@ class _CommentWidgetState extends State<CommentWidget> {
             size: 30,
             first_spacing: 0,
             second_spacing: 0,
-          ):SizedBox(width: 35,),
+          ):SizedBox(width: 40,),
           Gap(10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -428,9 +475,9 @@ class _CommentWidgetState extends State<CommentWidget> {
                           comment["comment"].toString().trim().length >=200 && !is_expanded?comment["comment"].toString().trim().substring(0, 292) + "...(Read more)": comment["comment"].toString().trim() ,
                           textAlign: TextAlign.start,
                           style: GoogleFonts.varelaRound(
-                              color: comment["uid"].toString() ==usermap["uid"].toString()?Colors.white:Theme.of(context).colorScheme.primary,
+                              color: comment["uid"].toString()==usermap["uid"].toString()?Colors.white:Theme.of(context).colorScheme.primary,
                               fontSize: 11,
-                              fontWeight: FontWeight.w500),),
+                              fontWeight: FontWeight.normal),),
                       ),
                     ],
                   ),

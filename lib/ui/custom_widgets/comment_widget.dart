@@ -23,7 +23,7 @@ class _CommentWidgetState extends State<CommentWidget> {
   Map<dynamic, dynamic> comment = {};
   Map<dynamic, dynamic> usermap = {};
 
-  void initializeUserdata() async {
+  Future<void> initializeUserdata() async {
     final SharedPreferences user_store = await SharedPreferences.getInstance();
     String gsonString = user_store.getString("userdata").toString();
     usermap = json.decode(gsonString);

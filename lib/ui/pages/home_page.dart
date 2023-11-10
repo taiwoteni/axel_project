@@ -208,7 +208,7 @@ class _HomePageState extends State<HomePage> {
                         alignment: Alignment.center,
                         width: MediaQuery.of(context).size.width,
                         height: 270,
-                        child: Lottie.asset("lottie/loading_1.json",
+                        child: Lottie.asset("lottie/second_loading.json",
                             width: MediaQuery.of(context).size.width,
                             height: 250,
                             fit: BoxFit.contain),
