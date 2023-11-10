@@ -40,10 +40,6 @@ class _SavedAccountsState extends State<SavedAccounts> {
 
   @override
   void initState() {
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light.copyWith(
-        systemNavigationBarIconBrightness: Brightness.light,
-        systemNavigationBarColor: Colors.purpleAccent.shade700.withOpacity(0.9),
-        statusBarIconBrightness: Brightness.light));
     initialze_saved_accounts();
     super.initState();
   }
@@ -235,7 +231,7 @@ class _saved_accountState extends State<saved_account> {
           borderRadius: BorderRadius.circular(10),
           boxShadow: [
             BoxShadow(
-                color: Theme.of(context).colorScheme.tertiary.withOpacity(0.2),
+                color: Theme.of(context).colorScheme.tertiary.withOpacity(0.6),
                 offset: Offset(0.7, 0.7),
                 blurRadius: 2)
           ],

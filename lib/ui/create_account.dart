@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer';
 import 'dart:typed_data';
+import 'package:axel_project/ui/custom_widgets/heart_animation.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:axel_project/ui/custom_widgets/text_widgets.dart';
@@ -31,20 +32,29 @@ class CreateAccount extends StatefulWidget {
 }
 
 class CreateAccountState extends State<CreateAccount> {
-  late SharedPreferences pref;
+  FirebaseAuth auth = FirebaseAuth.instance;
+  DatabaseReference dbase = FirebaseDatabase.instance.ref("users");
+
+  TextEditingController emailController = TextEditingController();
+  TextEditingController passwordController = TextEditingController();
+
+  late Map<String, Object> userMap;
+  var profile_pictures = [
+    "images/illustrations/boy-1.png",
+    "images/illustrations/boy-2.png",
+    "images/illustrations/girl-1.png",
+    "images/illustrations/girl-2.png",
+    "images/illustrations/avatar.png"
+  ];
+  bool buttons_enabled = true;
+  var profile_index = 0;
+  String errorText = "";
+  bool is_animating_profile_icon = false;
+
   @override
   void initState() {
     super.initState();
   }
-
-  String animation = "lottie/create.json";
-  String errorText = "";
-  bool buttons_enabled = true;
-  DatabaseReference dbase = FirebaseDatabase.instance.ref("users");
-  late Map<String, Object> userMap;
-  FirebaseAuth auth = FirebaseAuth.instance;
-  TextEditingController emailController = TextEditingController();
-  TextEditingController passwordController = TextEditingController();
 
   @override
   void dispose() {
@@ -55,15 +65,7 @@ class CreateAccountState extends State<CreateAccount> {
 
   @override
   Widget build(BuildContext context) {
-    Widget imageWidget() {
-      return Lottie.asset(
-        animation,
-        width: 100,
-        height: 100,
-        repeat: false,
-        fit: BoxFit.fitWidth,
-      );
-    }
+
 
 
     return Scaffold(
@@ -71,6 +73,9 @@ class CreateAccountState extends State<CreateAccount> {
       body: Container(
         width: MediaQuery.of(context).size.width,
         height: MediaQuery.of(context).size.height,
+        decoration: BoxDecoration(
+          image: DecorationImage(image: AssetImage("images/illustrations/background-1.jpg"), fit: BoxFit.cover)
+        ),
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           child: Column(
@@ -176,6 +181,34 @@ class CreateAccountState extends State<CreateAccount> {
     );
   }
 
+  //Widgets
+  Widget imageWidget() {
+    return GestureDetector(
+      onTap: () {
+        setState(()=>is_animating_profile_icon = true);
+        setState(() {
+          profile_index = profile_index+1<profile_pictures.length? profile_index+1: 0;
+        });
+      },
+      child: HeartAnimation(
+        is_animating: is_animating_profile_icon,
+        onEnd: () => setState(()=>is_animating_profile_icon = false),
+        child: Container(
+          width: 100,
+          height: 100,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            image: DecorationImage(
+                image: AssetImage(profile_pictures[profile_index]),
+              fit: BoxFit.cover,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  //voids and methods
   Future<void> create() async {
     if (buttons_enabled) {
       final String email = emailController.text;
@@ -197,7 +230,7 @@ class CreateAccountState extends State<CreateAccount> {
               setState(() {
                 errorText = "Creating profile...";
               });
-              ByteData data = await rootBundle.load("image/illustrations/no_profile.webp");
+              ByteData data = await rootBundle.load("images/illustrations/no_profile.webp");
               var bytes = data.buffer.asUint8List();
               FirebaseStorage storage = FirebaseStorage.instance;
               Reference ref = storage.ref("users").child("${auth.currentUser!.uid}.jpg");
@@ -205,6 +238,19 @@ class CreateAccountState extends State<CreateAccount> {
               task.whenComplete(() async{
                 setState(()=>errorText="Saving Profile");
                 await DefaultCacheManager().emptyCache();
+              if(task.snapshot.state == TaskState.success){
+                String profile = await ref.getDownloadURL();
+                await DefaultCacheManager().downloadFile(profile);
+                userMap = {
+                  "name": widget.name,
+                  "profile":profile,
+                  "nickname": widget.nickname,
+                  "uid": auth.currentUser!.uid.toString(),
+                  "email": auth.currentUser!.email.toString(),
+                };
+                initPref(userMap, password);
+              }
+              else{
                 userMap = {
                   "name": widget.name,
                   "nickname": widget.nickname,
@@ -212,6 +258,7 @@ class CreateAccountState extends State<CreateAccount> {
                   "email": auth.currentUser!.email.toString(),
                 };
                 initPref(userMap, password);
+              }
               });
 
             },
@@ -275,7 +322,6 @@ class CreateAccountState extends State<CreateAccount> {
     dbase.child(auth.currentUser!.uid.toString()).set(userMap).whenComplete(() {
       setState(() {
         errorText = "";
-        animation = "lottie/success_anim.json";
       });
       Future.delayed(const Duration(seconds: 7));
       Navigator.of(context).pushAndRemoveUntil(

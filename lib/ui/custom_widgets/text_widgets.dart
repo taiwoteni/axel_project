@@ -53,8 +53,7 @@ class inout_state extends State<inputEditText> {
             icon,
             color: Colors.blue,
           ),
-          suffixIcon: isPasswordType
-              ? IconButton(
+          suffixIcon: isPasswordType ? IconButton(
                   onPressed: () {
                     setState(() {
                       show_password = !show_password;
@@ -65,15 +64,14 @@ class inout_state extends State<inputEditText> {
                         ? CupertinoIcons.eye_fill
                         : CupertinoIcons.eye_slash_fill,
                     color: Theme.of(context).colorScheme.secondary,
-                  ))
-              : null,
+                  )) : null,
           suffixIconColor: Theme.of(context).colorScheme.secondary,
           filled: true,
-          fillColor: Theme.of(context).colorScheme.tertiary,
-          floatingLabelBehavior: FloatingLabelBehavior.never,
+          fillColor: Theme.of(context).colorScheme.tertiary.withOpacity(0.5),
+          floatingLabelBehavior: FloatingLabelBehavior.auto,
           border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(15),
-              borderSide: BorderSide(width: 0, style: BorderStyle.none))),
+              borderRadius: BorderRadius.circular(30),
+              borderSide: BorderSide(color: Colors.blue, width: 2))),
       keyboardType:
           isPasswordType ? TextInputType.visiblePassword : TextInputType.text,
     );

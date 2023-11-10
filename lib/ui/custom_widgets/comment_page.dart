@@ -184,7 +184,7 @@ class _CommentPageState extends State<CommentPage> {
 
               return Padding(
                 padding: EdgeInsets.only(bottom: 0, top: !show_profile_and_name?3:10),
-                child: CommentWidget(comment: comment, border_radius: radius, show_profile_and_name : show_profile_and_name, usermap: usermap, key: UniqueKey(),),
+                child: CommentWidget(comment: comment, border_radius: radius, show_profile_and_name : show_profile_and_name, usermap: usermap, key: UniqueKey(), path: "handles/" + widget.ref +"/" + comment["key"],),
               );
             }),
           ],
@@ -357,7 +357,8 @@ class _CommentPageState extends State<CommentPage> {
 class CommentWidget extends StatefulWidget {
   final Map<dynamic, dynamic> comment, usermap;
   var border_radius, show_profile_and_name;
-  CommentWidget({super.key, required this.comment, required this.border_radius, this.show_profile_and_name, required this.usermap});
+  final String path;
+  CommentWidget({super.key, required this.comment, required this.border_radius, this.show_profile_and_name, required this.usermap, required this.path});
 
   @override
   State<CommentWidget> createState() => _CommentWidgetState();
@@ -368,39 +369,34 @@ class _CommentWidgetState extends State<CommentWidget> {
   var border_radius;
   bool is_expanded = false;
   bool is_animating = false;
+  bool liked = false;
+  late StreamSubscription<DatabaseEvent> like_event;
+  var like_list = <String>[];
 
 
-  Future<void> check_for_updated_user() async {
-    FirebaseDatabase.instance.ref("users").onValue.listen((event) {
-      DataSnapshot snap = event.snapshot;
-      for (final snap_child in snap.children) {
-        if (snap_child.key == widget.comment["uid"].toString()) {
-          Map<dynamic, dynamic> _user =
-          snap_child.value as Map<dynamic, dynamic>;
-          setState(() {
-            has_loaded_data = true;
-            user = _user;
-          });
-        }
-      }
-    });
-  }
 
   @override
   void initState() {
 
     border_radius = widget.border_radius;
     check_for_updated_user();
+    check_stats();
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    like_event.cancel();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final usermap = widget.usermap;
     final comment = widget.comment;
-    final liked = false;
     var unread_colors = <Color>[Colors.blue, Colors.blue];
     var recipient_colors= <Color>[Theme.of(context).colorScheme.tertiary, Theme.of(context).colorScheme.tertiary];
+
 
     return Container(
       width: double.maxFinite,
@@ -435,7 +431,7 @@ class _CommentWidgetState extends State<CommentWidget> {
                       visible: !has_loaded_data
                           ? (comment!["verified"] == true)
                           : user!["verified"] == true,
-                      child:VerifiedIcon(size: 20),
+                      child:VerifiedIcon(size: 15),
                     ),
                   ],
                 ),
@@ -492,18 +488,21 @@ class _CommentWidgetState extends State<CommentWidget> {
                       ),
                     ),
                   ),
-                  Text("", style: GoogleFonts.varela(fontSize: 10, color: Theme.of(context).colorScheme.secondary, fontWeight: FontWeight.w200),),
+                  Text("${like_list.length>0? like_list.length:""}", style: GoogleFonts.varela(fontSize: 10, color: Theme.of(context).colorScheme.secondary, fontWeight: FontWeight.w200),),
                   Gap(5),
                   GestureDetector(
-                      onTap: () {setState(()=>is_animating = true);},
+                      onTap: () {
+                        setState(()=>is_animating = true);
+                        like();
+                        },
                       child: HeartAnimation(
                         is_animating: is_animating,
                         scale_multiplier: 1.5,
                         duration: const Duration(milliseconds: 500),
                         onEnd: () => setState(()=>is_animating = false),
                         child: Icon(
-                          !is_animating?CupertinoIcons.hand_thumbsup:CupertinoIcons.hand_thumbsup_fill,
-                          color: !is_animating?Theme.of(context).colorScheme.secondary: Colors.blue,
+                          !liked?CupertinoIcons.hand_thumbsup:CupertinoIcons.hand_thumbsup_fill,
+                          color: !liked?Theme.of(context).colorScheme.secondary: Colors.blue,
                           size: 16,
                         ),
                       )
@@ -518,4 +517,51 @@ class _CommentWidgetState extends State<CommentWidget> {
 
     );
   }
+
+  //voids and methods
+  Future<void> check_for_updated_user() async {
+    FirebaseDatabase.instance.ref("users").onValue.listen((event) {
+      DataSnapshot snap = event.snapshot;
+      for (final snap_child in snap.children) {
+        if (snap_child.key == widget.comment["uid"].toString()) {
+          Map<dynamic, dynamic> _user =
+          snap_child.value as Map<dynamic, dynamic>;
+          setState(() {
+            has_loaded_data = true;
+            user = _user;
+          });
+        }
+      }
+    });
+  }
+  Future<void> like() async{
+    DatabaseReference like_base = FirebaseDatabase.instance.ref(widget.path).child("likes");
+    // to know if a user liked the comment
+
+    if(liked){
+      //unlike()
+      like_base.child(widget.usermap["uid"]).remove();
+    }else{
+      //like()
+      like_base.child(widget.usermap["uid"]).set("");
+    }
+  }
+  Future<void>check_stats() async{
+    like_event = FirebaseDatabase.instance.ref(widget.path).child("likes").onValue.listen((event){
+      DataSnapshot snapshot = event.snapshot;
+      var _liked = false;
+      var _like_list = <String>[];
+      for(final snap in snapshot.children){
+        if(snap.key.toString() == widget.usermap["uid"].toString()){
+          _liked = true;
+        }
+        _like_list.add(snap.key.toString());
+      }
+      setState(() {
+        like_list = _like_list;
+        liked = _liked;
+      });
+    });
+  }
+
 }
