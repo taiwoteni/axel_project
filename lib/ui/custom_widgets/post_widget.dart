@@ -210,17 +210,7 @@ class _PostWidgetState extends State<PostWidget> {
               visible: !has_loaded_data
                   ? (widget.post!["verified"] == true)
                   : user!["verified"] == true,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(width: 10, height: 10, decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle),),
-                  Icon(
-                    Icons.verified_rounded,
-                    color: Colors.blue,
-                    size: 16,
-                  ),
-                ],
-              ),
+              child: VerifiedIcon(size: 16),
             ),
           ],
         ),
@@ -420,6 +410,167 @@ class _PostWidgetState extends State<PostWidget> {
       ],
     );
   }
+  Widget reactions_row(){
+    return AnimatedContainer(
+      width: double.maxFinite,
+      height: comment_list.length!=0 || likes_list.length!=0 || repost_list.length!=0?30: 0 ,
+      duration: const Duration(milliseconds: 300),
+      curve: comment_list.length!=0 || likes_list.length!=0 || repost_list.length!=0? Curves.easeIn: Curves.easeOut,
+      child: Row(
+        children: [
+          Visibility(
+            visible:likes_list.length!=0,
+            child: Align(
+              widthFactor: 0.75,
+              child: Container(
+                width: 20,
+                height: 20,
+                padding: EdgeInsets.all(1.5),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Theme.of(context).colorScheme.background,
+                ),
+                child: Container(
+                  width: double.maxFinite,
+                  height: double.maxFinite,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.red.shade700,
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    CupertinoIcons.heart_fill,
+                    color: Colors.white,
+                    size: 10,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Visibility(
+            visible: comment_list.length!=0,
+            child: Align(
+              widthFactor: 0.75,
+              child: Container(
+                  width: 20,
+                  height: 20,
+                  padding: EdgeInsets.all(1.5),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Theme.of(context).colorScheme.background,
+                  ),
+                  child: Container(
+                    width: double.maxFinite,
+                    height: double.maxFinite,
+                    decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.blue),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      CupertinoIcons.chat_bubble_fill,
+                      color: Colors.white,
+                      size: 10,
+                    ),
+                  )),
+            ),
+          ),
+          Visibility(
+            visible: repost_list.length==0,
+            child: Align(
+                widthFactor: 0.75,
+                child: Container(
+                  width: 20,
+                  height: 20,
+                  padding: EdgeInsets.all(1.5),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Theme.of(context).colorScheme.background,
+                  ),
+                  child: Container(
+                    width: double.maxFinite,
+                    height: double.maxFinite,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.purple.withOpacity(0.8),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      CupertinoIcons.repeat,
+                      color: Colors.white,
+                      size: 10,
+                    ),
+                  ),
+                )),
+          ),
+          SizedBox(width: 10,),
+          Text(
+            "${likes_list.length + comment_list.length + repost_list.length}" +
+                " " +
+                ((likes_list.length + comment_list.length + repost_list.length) == 1 ? "reaction" : "reactions"),
+            style: GoogleFonts.varelaRound(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.primary,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          Expanded(child: Row(mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Visibility(
+                  visible: likes_list.length>0,
+                  child: Row(
+                    children: [
+                      SizedBox(width: 5,),
+                      Text(
+                        "${likes_list.length}" +
+                            " " +
+                            ((likes_list.length) == 1 ? "like" : "likes"),
+                        style: GoogleFonts.varelaRound(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      )
+                    ],
+                  )),
+              Visibility(
+                  visible: comment_list.length>0,
+                  child: Row(
+                    children: [
+                      SizedBox(width: 5,),
+                      Text(
+                        "${comment_list.length}" +
+                            " " +
+                            ((comment_list.length) == 1 ? "comment" : "comments"),
+                        style: GoogleFonts.varelaRound(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      )
+                    ],
+                  )),
+              Visibility(
+                  visible: repost_list.length>0,
+                  child: Row(
+                    children: [
+                      SizedBox(width: 5,),
+                      Text(
+                        "${repost_list.length}" +
+                            " " +
+                            ((repost_list.length) == 1 ? "repost" : "reposts"),
+                        style: GoogleFonts.varelaRound(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      )
+                    ],
+                  )),
+            ],))
+        ],
+      ),
+    );
+  }
   Widget caption_text(List<TextSpan> text_parts){
     return Visibility(
       visible: widget.post.containsKey("caption"),
@@ -431,16 +582,17 @@ class _PostWidgetState extends State<PostWidget> {
           textAlign: TextAlign.start,
           text: TextSpan(
               style: GoogleFonts.varelaRound(
-                fontSize: 15,
+                fontSize: 14,
                 color: Theme.of(context).colorScheme.primary,
+
               ),
               children: [
                 TextSpan(
                     text: !has_loaded_data
                         ? widget.post["name"].toString()
-                        : user["nickname"].toString() + " ",
+                        : user["nickname"].toString() + "  ",
                     style:
-                    GoogleFonts.varelaRound(fontWeight: FontWeight.w500)),
+                    GoogleFonts.varelaRound(fontWeight: FontWeight.w600, fontSize: 15, color: Theme.of(context).colorScheme.primary)),
                 ...text_parts
               ]),
         ),
@@ -454,29 +606,34 @@ class _PostWidgetState extends State<PostWidget> {
         children: [
           Row(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-            ...List.generate(people_i_know.length>=2? 2:people_i_know.length, (index){
-              Map<dynamic, dynamic> like = people_i_know[index];
-              return Align(widthFactor: 0.7,
-                  child: StoryWidget(boxDec: like.containsKey("profile")? customImageDec(like["profile"].toString()): defaultImageDec(), size: 27, first_spacing: 0, second_spacing: 1.7, spacing_color: Theme.of(context).colorScheme.background,),
-              );
-            }),
+              for (int i = 0; i<2 && i<likes_list.length; i++)
+                Align(widthFactor: 0.7,
+                    child: StoryWidget(boxDec: likes_list[i].containsKey("profile")? customImageDec(likes_list[i]["profile"].toString()): defaultImageDec(),
+                      size: 21.5,
+                      first_spacing: 0,
+                      second_spacing: 1.7,
+                      spacing_color: Theme.of(context).colorScheme.background,
+                    colors: [Theme.of(context).colorScheme.background, Theme.of(context).colorScheme.background],
+                    margin: EdgeInsets.zero,)
+            ),
           ],),
           SizedBox(width: 10,),
           RichText(
             text: TextSpan(
               style: GoogleFonts.varelaRound(
-                fontSize: 14.5,
+                fontSize: 13,
                 color: Theme.of(context).colorScheme.primary,
-                fontWeight: FontWeight.w500,
               ),
               children:[
-                TextSpan(
-                  text: "Also liked by "
-                ),
                 liked_by.length>0? liked_by[0]: TextSpan(text: null),
-                TextSpan(text: liked_by.length>1? " and ":null),
-                liked_by.length>1? liked_by[1]: TextSpan(text: null)
+                TextSpan(text: liked_by.length>1? " and ":null, style: GoogleFonts.varela(color: Theme.of(context).colorScheme.secondary)),
+                liked_by.length>1? liked_by[1]: TextSpan(text: null),
+                TextSpan(
+                    text: " liked this",
+                    style: GoogleFonts.varela(fontWeight: FontWeight.w300, color:Theme.of(context).colorScheme.secondary)
+                ),
 
               ]
             ),
@@ -519,11 +676,11 @@ class _PostWidgetState extends State<PostWidget> {
         if (mentionRegex.hasMatch(part) || hashRegex.hasMatch(part) || linkRegex.hasMatch(part)) {
           return TextSpan(
               text: part + ' ',
-              style: GoogleFonts.varelaRound(color: Colors.blue, fontWeight: FontWeight.normal));
+              style: GoogleFonts.varelaRound(color: Colors.blue, fontWeight: FontWeight.w200));
         } else {
           return TextSpan(
               text: part + ' ',
-              style: GoogleFonts.varelaRound(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.normal));
+              style: GoogleFonts.varela(color: Theme.of(context).colorScheme.secondary,fontStyle: FontStyle.normal, fontWeight: FontWeight.w200));
         }
       }).toList();
     }
@@ -566,166 +723,11 @@ class _PostWidgetState extends State<PostWidget> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Gap(5),
-                  AnimatedContainer(
-                    width: double.maxFinite,
-                    height: comment_list.length!=0 || likes_list.length!=0 || repost_list.length!=0?30: 0 ,
-                    duration: const Duration(milliseconds: 300),
-                    curve: comment_list.length!=0 || likes_list.length!=0 || repost_list.length!=0? Curves.easeIn: Curves.easeOut,
-                    child: Row(
-                      children: [
-                        Visibility(
-                          visible:likes_list.length!=0,
-                          child: Align(
-                            widthFactor: 0.75,
-                            child: Container(
-                              width: 20,
-                              height: 20,
-                              padding: EdgeInsets.all(1.5),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Theme.of(context).colorScheme.background,
-                              ),
-                              child: Container(
-                                width: double.maxFinite,
-                                height: double.maxFinite,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.red.shade700,
-                                ),
-                                alignment: Alignment.center,
-                                child: Icon(
-                                  CupertinoIcons.heart_fill,
-                                  color: Colors.white,
-                                  size: 10,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Visibility(
-                          visible: comment_list.length!=0,
-                          child: Align(
-                            widthFactor: 0.75,
-                            child: Container(
-                                width: 20,
-                                height: 20,
-                                padding: EdgeInsets.all(1.5),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Theme.of(context).colorScheme.background,
-                                ),
-                                child: Container(
-                                  width: double.maxFinite,
-                                  height: double.maxFinite,
-                                  decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: Colors.blue),
-                                  alignment: Alignment.center,
-                                  child: Icon(
-                                    CupertinoIcons.chat_bubble_fill,
-                                    color: Colors.white,
-                                    size: 10,
-                                  ),
-                                )),
-                          ),
-                        ),
-                        Visibility(
-                          visible: repost_list.length==0,
-                          child: Align(
-                              widthFactor: 0.75,
-                              child: Container(
-                                width: 20,
-                                height: 20,
-                                padding: EdgeInsets.all(1.5),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Theme.of(context).colorScheme.background,
-                                ),
-                                child: Container(
-                                  width: double.maxFinite,
-                                  height: double.maxFinite,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: Colors.purple.withOpacity(0.8),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Icon(
-                                    CupertinoIcons.repeat,
-                                    color: Colors.white,
-                                    size: 10,
-                                  ),
-                                ),
-                              )),
-                        ),
-                        SizedBox(width: 10,),
-                        Text(
-                          "${likes_list.length + comment_list.length + repost_list.length}" +
-                              " " +
-                              ((likes_list.length + comment_list.length + repost_list.length) == 1 ? "reaction" : "reactions:"),
-                          style: GoogleFonts.varelaRound(
-                            fontSize: 13,
-                            color: Theme.of(context).colorScheme.primary,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        Visibility(
-                          visible: likes_list.length>0,
-                            child: Row(
-                          children: [
-                            SizedBox(width: 5,),
-                            Text(
-                              "${likes_list.length}" +
-                                  " " +
-                                  ((likes_list.length) == 1 ? "like" : "likes"),
-                              style: GoogleFonts.varelaRound(
-                                fontSize: 13,
-                                color: Theme.of(context).colorScheme.primary,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            )
-                          ],
-                        )),
-                        Visibility(
-                            visible: comment_list.length>0,
-                            child: Row(
-                              children: [
-                                SizedBox(width: 5,),
-                                Text(
-                                  "${comment_list.length}" +
-                                      " " +
-                                      ((comment_list.length) == 1 ? "comment" : "comments"),
-                                  style: GoogleFonts.varelaRound(
-                                    fontSize: 13,
-                                    color: Theme.of(context).colorScheme.primary,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                )
-                              ],
-                            )),
-                        Visibility(
-                            visible: repost_list.length>0,
-                            child: Row(
-                              children: [
-                                SizedBox(width: 5,),
-                                Text(
-                                  "${repost_list.length}" +
-                                      " " +
-                                      ((repost_list.length) == 1 ? "repost" : "reposts"),
-                                  style: GoogleFonts.varelaRound(
-                                    fontSize: 13,
-                                    color: Theme.of(context).colorScheme.primary,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                )
-                              ],
-                            )),
-                      ],
-                    ),
-                  ),//reactions_bar
-                  Gap(5),
+                  Gap(10),
+                  reactions_row(),
+                  Gap(7),
                   like_row(liked_by),
-                  Gap(5),
+                  Gap(7),
                   caption_text(textSpans),
                   Gap(20),
                   comment_row(),

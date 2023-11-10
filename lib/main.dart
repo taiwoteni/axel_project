@@ -184,7 +184,7 @@ class FirstPageState extends State<FirstPage> {
       user_store.setString("saved_users", json.encode(saved_users));
     }
     user_store.setString("userdata", json.encode(gson));
-    user_store.setDouble("volume", 1);
+    user_store.setDouble("volume", 0);
   }
 
   @override

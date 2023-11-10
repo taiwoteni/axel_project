@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:axel_project/ui/custom_widgets/verified_icon.dart';
+import 'package:gap/gap.dart';
+
 import 'custom_widgets/frosted_glass.dart';
 import 'custom_widgets/header_text.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -45,26 +48,15 @@ class _SavedAccountsState extends State<SavedAccounts> {
     super.initState();
   }
 
-  @override
-  void didUpdateWidget(Widget oldWidget) {
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light.copyWith(
-        systemNavigationBarIconBrightness: Brightness.light,
-        systemNavigationBarColor: Colors.purpleAccent.shade700.withOpacity(0.9),
-        statusBarIconBrightness: Brightness.light));
-  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: FrostedGlass(
+      backgroundColor: Theme.of(context).colorScheme.background,
+      body: Container(
         width: double.maxFinite,
         height: double.maxFinite,
-        colors: [Colors.blue.withOpacity(0.9), Colors.blue.withOpacity(0.9), Colors.blue.withOpacity(1), Colors.purpleAccent.shade700.withOpacity(0.9)],
-        radius: 0,
-        start: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        child: Column(
+        child:  Column(
           children: [
             Container(
               width: MediaQuery.of(context).size.width,
@@ -78,52 +70,47 @@ class _SavedAccountsState extends State<SavedAccounts> {
                 ],
               ),
             ),
-            const SizedBox(
-              height: 20,
-            ),
+            Gap(20),
             HeaderText(
               text: "Saved Accounts",
               fontSize: 20,
-              color: Colors.white,
             ),
-            const SizedBox(
-              height: 30,
-            ),
+            Gap(30),
             Expanded(
                 child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    ...List.generate(
-                        saved_accounts.length,
-                            (index) =>
-                            saved_account(account: saved_accounts[index]))
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        ...List.generate(
+                            saved_accounts.length,
+                                (index) =>
+                                saved_account(account: saved_accounts[index]))
+                      ],
+                    ),
+                    SizedBox(
+                      height: 40,
+                    ),
+                    GestureDetector(
+                      onTap: () {
+                        Navigator.of(context).push(MaterialPageRoute(
+                          builder: (context) => SecondPage(),
+                        ));
+                      },
+                      child: Text(
+                        "Add account + ",
+                        style: GoogleFonts.varelaRound(
+                            fontWeight: FontWeight.w600,
+                            color: Theme.of(context).colorScheme.primary,
+                            fontSize: 16),
+                      ),
+                    )
                   ],
-                ),
-                SizedBox(
-                  height: 40,
-                ),
-                GestureDetector(
-                  onTap: () {
-                    Navigator.of(context).push(MaterialPageRoute(
-                      builder: (context) => SecondPage(),
-                    ));
-                  },
-                  child: Text(
-                    "Add account + ",
-                    style: GoogleFonts.varelaRound(
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                        fontSize: 16),
-                  ),
-                )
-              ],
-            ))
+                ))
           ],
         ),
       ),
@@ -243,9 +230,15 @@ class _saved_accountState extends State<saved_account> {
         height: 170,
         padding: EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.2),
+          color: Theme.of(context).colorScheme.background,
           shape: BoxShape.rectangle,
           borderRadius: BorderRadius.circular(10),
+          boxShadow: [
+            BoxShadow(
+                color: Theme.of(context).colorScheme.tertiary.withOpacity(0.2),
+                offset: Offset(0.7, 0.7),
+                blurRadius: 2)
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -270,7 +263,7 @@ class _saved_accountState extends State<saved_account> {
                       ? "${account["nickname"].toString().substring(0, 14)}..."
                       : account["nickname"].toString(),
                   style: GoogleFonts.varelaRound(
-                      color: Colors.white, fontSize: 13),
+                      color: Theme.of(context).colorScheme.primary, fontSize: 13),
                   overflow: TextOverflow.ellipsis,
                   softWrap: true,
                   maxLines: 1,
@@ -280,17 +273,7 @@ class _saved_accountState extends State<saved_account> {
                 ),
                 Visibility(
                   visible: account!["verified"] == true,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Container(width: 10, height: 10, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white),),
-                      Icon(
-                        Icons.verified_rounded,
-                        color: Colors.blue,
-                        size: 16,
-                      ),
-                    ],
-                  ),
+                  child: VerifiedIcon(size: 16,)
                 ),
               ],
             ),

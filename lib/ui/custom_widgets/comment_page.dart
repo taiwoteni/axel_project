@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:axel_project/ui/custom_widgets/heart_animation.dart';
 import 'package:axel_project/ui/custom_widgets/verified_icon.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:gap/gap.dart';
 import 'package:lottie/lottie.dart';
 
@@ -110,7 +112,6 @@ class _CommentPageState extends State<CommentPage> {
 
               if(index==0){
                 show_profile_and_name = true;
-                bottom_left =0;
               }
               else{
                 //if the user who posted the previous comment is not the same as the current comment:
@@ -122,11 +123,9 @@ class _CommentPageState extends State<CommentPage> {
                 if(index+1 <comment_list.length){
                   //if the user who posted the next comment is not the same as the current comment:
                   if(comment_list[index]["uid"].toString() != comment_list[index+1]["uid"].toString()){
-                    top_left = 0;
                   }
                 }
                 else{
-                  top_left=0;
                 }
               }
               //that is if the comment isn't the last one
@@ -184,7 +183,7 @@ class _CommentPageState extends State<CommentPage> {
 
 
               return Padding(
-                padding: EdgeInsets.only(bottom: 0, top: !show_profile_and_name?3:7),
+                padding: EdgeInsets.only(bottom: 0, top: !show_profile_and_name?3:10),
                 child: CommentWidget(comment: comment, border_radius: radius, show_profile_and_name : show_profile_and_name, usermap: usermap, key: UniqueKey(),),
               );
             }),
@@ -368,6 +367,7 @@ class _CommentWidgetState extends State<CommentWidget> {
   Map<dynamic, dynamic> user = {};
   var border_radius;
   bool is_expanded = false;
+  bool is_animating = false;
 
 
   Future<void> check_for_updated_user() async {
@@ -398,10 +398,12 @@ class _CommentWidgetState extends State<CommentWidget> {
   Widget build(BuildContext context) {
     final usermap = widget.usermap;
     final comment = widget.comment;
+    final liked = false;
     var unread_colors = <Color>[Colors.blue, Colors.blue];
     var recipient_colors= <Color>[Theme.of(context).colorScheme.tertiary, Theme.of(context).colorScheme.tertiary];
 
-    return Padding(
+    return Container(
+      width: double.maxFinite,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -439,52 +441,78 @@ class _CommentWidgetState extends State<CommentWidget> {
                 ),
               ),
               Gap(widget.show_profile_and_name?5:0),
-              GestureDetector(
-                onTap: ()=>setState(()=>is_expanded = !is_expanded),
-                child: Container(
-                  constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.65),
-                  decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                          colors: comment["uid"].toString() == usermap["uid"].toString()? unread_colors:recipient_colors,
-                          begin: Alignment.centerLeft,
-                          end: Alignment.centerRight
-                      ),
-                      borderRadius: border_radius),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Visibility(
-                        visible: comment.containsKey("attachment"),
-                        child: Container(
-                          width: MediaQuery.of(context).size.width * 0.65,
-                          margin: const EdgeInsets.only(left: 4,right: 4,top: 4),
-                          constraints: BoxConstraints(
-                            maxWidth: MediaQuery.of(context).size.width * 0.65,
-                            minWidth: MediaQuery.of(context).size.width * 0.65,
-                            maxHeight: 300,
-                          ),
-                          decoration: BoxDecoration(
-                              borderRadius: border_radius,
-                              image: DecorationImage(image: AssetImage("images/illustrations/spike.jpg"), fit: BoxFit.cover)
-                          ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    width: MediaQuery.of(context).size.width * 0.65,
+                    alignment: Alignment.centerLeft,
+                    child: GestureDetector(
+                      onTap: ()=>setState(()=>is_expanded = !is_expanded),
+                      child: Container(
+                        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.65),
+                        decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                                colors: comment["uid"].toString() == usermap["uid"].toString()? unread_colors:recipient_colors,
+                                begin: Alignment.centerLeft,
+                                end: Alignment.centerRight
+                            ),
+                            borderRadius: border_radius),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Visibility(
+                              visible: comment.containsKey("attachment"),
+                              child: Container(
+                                width: MediaQuery.of(context).size.width * 0.65,
+                                margin: const EdgeInsets.only(left: 4,right: 4,top: 4),
+                                constraints: BoxConstraints(
+                                  maxWidth: MediaQuery.of(context).size.width * 0.65,
+                                  minWidth: MediaQuery.of(context).size.width * 0.65,
+                                  maxHeight: 300,
+                                ),
+                                decoration: BoxDecoration(
+                                    borderRadius: border_radius,
+                                    image: DecorationImage(image: AssetImage("images/illustrations/spike.jpg"), fit: BoxFit.cover)
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 15, vertical: 6),
+                              child: Text(
+                                comment["comment"].toString().trim().length >=200 && !is_expanded?comment["comment"].toString().trim().substring(0, 292) + "...(Read more)": comment["comment"].toString().trim() ,
+                                textAlign: TextAlign.start,
+                                style: GoogleFonts.varelaRound(
+                                    color: comment["uid"].toString()==usermap["uid"].toString()?Colors.white:Theme.of(context).colorScheme.primary,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.normal),),
+                            ),
+                          ],
                         ),
                       ),
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 15, vertical: 6),
-                        child: Text(
-                          comment["comment"].toString().trim().length >=200 && !is_expanded?comment["comment"].toString().trim().substring(0, 292) + "...(Read more)": comment["comment"].toString().trim() ,
-                          textAlign: TextAlign.start,
-                          style: GoogleFonts.varelaRound(
-                              color: comment["uid"].toString()==usermap["uid"].toString()?Colors.white:Theme.of(context).colorScheme.primary,
-                              fontSize: 11,
-                              fontWeight: FontWeight.normal),),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                  Text("", style: GoogleFonts.varela(fontSize: 10, color: Theme.of(context).colorScheme.secondary, fontWeight: FontWeight.w200),),
+                  Gap(5),
+                  GestureDetector(
+                      onTap: () {setState(()=>is_animating = true);},
+                      child: HeartAnimation(
+                        is_animating: is_animating,
+                        scale_multiplier: 1.5,
+                        duration: const Duration(milliseconds: 500),
+                        onEnd: () => setState(()=>is_animating = false),
+                        child: Icon(
+                          !is_animating?CupertinoIcons.hand_thumbsup:CupertinoIcons.hand_thumbsup_fill,
+                          color: !is_animating?Theme.of(context).colorScheme.secondary: Colors.blue,
+                          size: 16,
+                        ),
+                      )
+                  )
+                ],
               )
             ],
-          )
+          ),
+
         ],
       ),
 

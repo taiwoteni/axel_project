@@ -328,57 +328,51 @@ class _ChatState extends State<Chat> {
     }
     Widget bottom_section(){
       return BottomAppBar(
-
+        shadowColor: Theme.of(context).colorScheme.tertiary,
           padding: EdgeInsets.only(left: !has_typed?20:10, right: has_typed?20:10, bottom: 10),
           color: Theme.of(context).colorScheme.background,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+          child:  Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Divider(color: Theme.of(context).colorScheme.tertiary,),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Visibility(visible:chat_controller.text.toString().trim().isEmpty, child: Icon(CupertinoIcons.photo_camera, color: Theme.of(context).colorScheme.primary,)),
-                  SizedBox(width: 10,),
-                  Expanded(child: Container(
-                    constraints: BoxConstraints(maxHeight: 200),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.vertical,
-                      physics: AlwaysScrollableScrollPhysics(),
-                      child: TextFormField(
-                        controller: chat_controller,
-                        enableSuggestions: true,
-                        scrollPhysics: AlwaysScrollableScrollPhysics(),
-                        obscureText: false,
-                        onChanged: (value) => setState(()=>has_typed=value.trim().toString().length!=0),
-                        autocorrect: false,
-                        maxLines: null,
-                        textInputAction: TextInputAction.unspecified,
-                        cursorColor: Theme.of(context).colorScheme.primary,
-                        style: GoogleFonts.varelaRound(fontSize: 14, color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w500),
-                        decoration: InputDecoration(
-                          border: InputBorder.none,
-                          contentPadding: EdgeInsets.only(right: 6, bottom: 6, top: 6, left: 7),
-                          hintText: chats.length <=0?"Say Hi👋": "Type A Message",
-                          hintStyle: GoogleFonts.varelaRound(color: Theme.of(context).colorScheme.secondary, fontWeight: FontWeight.w500),
-                          filled: false,
-                          constraints: BoxConstraints(maxHeight: 300),
-                          fillColor: Colors.transparent,
-                          floatingLabelBehavior: FloatingLabelBehavior.never,
-                        ),
-                      ),
+              Visibility(visible:chat_controller.text.toString().trim().isEmpty, child: Icon(CupertinoIcons.photo_camera, color: Theme.of(context).colorScheme.primary,)),
+              SizedBox(width: 10,),
+              Expanded(child: Container(
+                constraints: BoxConstraints(maxHeight: 200),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.vertical,
+                  physics: AlwaysScrollableScrollPhysics(),
+                  child: TextFormField(
+                    controller: chat_controller,
+                    enableSuggestions: true,
+                    scrollPhysics: AlwaysScrollableScrollPhysics(),
+                    obscureText: false,
+                    onChanged: (value) => setState(()=>has_typed=value.trim().toString().length!=0),
+                    autocorrect: false,
+                    maxLines: null,
+                    textInputAction: TextInputAction.unspecified,
+                    cursorColor: Theme.of(context).colorScheme.primary,
+                    style: GoogleFonts.varelaRound(fontSize: 14, color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w500),
+                    decoration: InputDecoration(
+                      border: InputBorder.none,
+                      contentPadding: EdgeInsets.only(right: 6, bottom: 6, top: 6, left: 7),
+                      hintText: chats.length <=0?"Say Hi👋": "Type A Message",
+                      hintStyle: GoogleFonts.varelaRound(color: Theme.of(context).colorScheme.secondary, fontWeight: FontWeight.w500),
+                      filled: false,
+                      constraints: BoxConstraints(maxHeight: 300),
+                      fillColor: Colors.transparent,
+                      floatingLabelBehavior: FloatingLabelBehavior.never,
                     ),
-                  )),
-                  Visibility(visible:chat_controller.text.toString().trim().isEmpty, child: Icon(CupertinoIcons.plus_app_fill, color: Theme.of(context).colorScheme.primary,)),
-                  SizedBox(width: 20,),
-                  Visibility(visible:chat_controller.text.toString().trim().isEmpty, child: Icon(CupertinoIcons.mic_solid, color: Theme.of(context).colorScheme.primary,)),
-                  SizedBox(width: 10,),
-                  Visibility(visible:chat_controller.text.trim().isNotEmpty, child: IconButton(
-                      onPressed: () => send(chat_controller.text.toString()),
-                      icon: Icon(CupertinoIcons.paperplane, color: Theme.of(context).colorScheme.primary,))),
-                ],),
-            ],
-          ),
+                  ),
+                ),
+              )),
+              Visibility(visible:chat_controller.text.toString().trim().isEmpty, child: Icon(CupertinoIcons.plus_app_fill, color: Theme.of(context).colorScheme.primary,)),
+              SizedBox(width: 20,),
+              Visibility(visible:chat_controller.text.toString().trim().isEmpty, child: Icon(CupertinoIcons.mic_solid, color: Theme.of(context).colorScheme.primary,)),
+              SizedBox(width: 10,),
+              Visibility(visible:chat_controller.text.trim().isNotEmpty, child: IconButton(
+                  onPressed: () => send(chat_controller.text.toString()),
+                  icon: Icon(CupertinoIcons.paperplane, color: Theme.of(context).colorScheme.primary,))),
+            ],),
 
       );
     }
@@ -402,7 +396,8 @@ class _ChatState extends State<Chat> {
                 middle_section(),
                 Positioned(
                   bottom: 10,
-                  right: 10,
+                  right: 0,
+                  left: 0,
                   child: Visibility(
                     visible: chats_scroll_controller.hasClients? pixels<chats_scroll_controller.position.maxScrollExtent? true:false:true,
                     child: GestureDetector(
@@ -410,8 +405,8 @@ class _ChatState extends State<Chat> {
                       child: Container(
                         padding: EdgeInsets.all(8),
                         alignment: Alignment.center,
-                        decoration: BoxDecoration(color: Theme.of(context).colorScheme.tertiary.withOpacity(0.6), shape: BoxShape.circle),
-                        child: RotatedBox(quarterTurns: 3,child: Icon(CupertinoIcons.back, color: Theme.of(context).colorScheme.primary, size: 25,)),
+                        decoration: BoxDecoration(color: Colors.blue, shape: BoxShape.circle,),
+                        child: RotatedBox(quarterTurns: 3,child: Icon(CupertinoIcons.back, color: Colors.white, size: 25,)),
                       ),
                     ),
                   ),
@@ -450,9 +445,8 @@ class _ChatState extends State<Chat> {
         _chats.add(_chat);
       }
       _chats.sort((a, b) => a["time"].toString().compareTo(b["time"].toString()),);
-      setState(() {
-        chats = _chats;
-      });
+      chats = _chats;
+      setState(() {});
       chats_scroll_controller.animateTo(chats_scroll_controller.position.maxScrollExtent, duration: const Duration(milliseconds: 300), curve: Curves.easeIn);
       if(has_unseen_messages){
         Player.play_asset_sound_with_volume("audio/new_message.mp3", 0.7);

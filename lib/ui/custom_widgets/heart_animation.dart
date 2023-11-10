@@ -4,10 +4,12 @@ class HeartAnimation extends StatefulWidget {
   final bool is_animating;
   final Widget child;
   final Duration duration;
+  double scale_multiplier;
   final VoidCallback? onEnd;
   HeartAnimation(
       {super.key,
       required this.is_animating,
+        this.scale_multiplier = 1.2,
       this.duration = const Duration(milliseconds: 150),
       required this.child,
       this.onEnd});
@@ -28,7 +30,7 @@ class _HeartAnimationState extends State<HeartAnimation>
     controller = AnimationController(
         vsync: this,
         duration: Duration(milliseconds: widget.duration.inMilliseconds ~/ 2));
-    scale = Tween<double>(begin: 1, end: 1.2).animate(controller);
+    scale = Tween<double>(begin: 1, end: widget.scale_multiplier).animate(controller);
   }
 
   @override
