@@ -3,9 +3,13 @@ import 'dart:convert';
 import 'dart:developer';
 
 
+import 'package:axel_project/classes/saved_hive_boxes.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:axel_project/classes/file_manager.dart';
 import 'package:axel_project/utils/theme/theme.dart';
+import 'package:video_thumbnail/video_thumbnail.dart';
+import 'classes/video_thumb.dart';
 import 'ui/follow_suggestions.dart';
 import 'ui/home.dart';
 import 'ui/login_page.dart';
@@ -27,6 +31,11 @@ late List<CameraDescription> cameras = [];
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  await Hive.initFlutter();
+  Hive.registerAdapter(CachedThumbnailAdapter());
+
+  thumbnail_box = await Hive.openBox<CachedThumbnail>('thumbnails');
   if(kIsWeb){
     await Firebase.initializeApp(
         options: FirebaseOptions(
@@ -44,10 +53,7 @@ void main() async {
     await Firebase.initializeApp();
   }
 
-
-  runApp(ChangeNotifierProvider<ThemeProvider>(
-      create: (BuildContext context)=>ThemeProvider(),
-      child: const MyApp()));
+  runApp(const MyApp());
   cameras = await availableCameras();
   UserPreferences().init();
 }
@@ -82,7 +88,7 @@ class _MyAppState extends State<MyApp> {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: "Axel",
-      theme: Provider.of<ThemeProvider>(context).default_theme,
+      theme: lightmode,
       darkTheme: darkmode,
       home: FirstPage(),
     );
@@ -118,17 +124,15 @@ class FirstPageState extends State<FirstPage> {
         DataSnapshot snap = value.snapshot;
         for (final snap_child in snap.children) {
           if (snap_child.key == user!.uid) {
-            Map<dynamic, dynamic> map =
-            snap_child.value as Map<dynamic, dynamic>;
+            final Map<dynamic, dynamic> map = snap_child.value as Map<dynamic, dynamic>;
+            print(map);
             user_ref
-                .child(map["uid"].toString())
+                .child(snap_child.key.toString())
                 .update({"online": true}).whenComplete(() {
-              map["online"] = true;
               saveUserData(map);
-              if (map.containsKey("following") ||
-                  map.containsKey("followers")) {
-                Navigator.of(context).pushReplacement(MaterialPageRoute(
-                  builder: (context) => Root(),
+              if (map.containsKey("following") || map.containsKey("followers")) {
+                Navigator.of(_context).pushReplacement(MaterialPageRoute(
+                  builder: (context) => Root(usermap: map),
                 ));
               } else {
                 Navigator.of(_context).pushReplacement(MaterialPageRoute(
@@ -139,7 +143,8 @@ class FirstPageState extends State<FirstPage> {
           }
         }
       });
-    } else {
+    }
+    else {
       if (user_store.containsKey("saved_users")) {
         Navigator.of(_context).pushReplacement(MaterialPageRoute(
           builder: (context) => SavedAccounts(),
@@ -154,19 +159,12 @@ class FirstPageState extends State<FirstPage> {
   }
 
   void saveUserData(Map<dynamic, dynamic> gson) async {
+    final box = await Hive.openBox<VideoThumbnail>('thumbnails');
+    await box.clear();
     final SharedPreferences user_store = await SharedPreferences.getInstance();
-    if(gson.containsKey("followers")){
-      gson.remove("followers");
-    }
-    if(gson.containsKey("following")){
-      gson.remove("following");
-    }
-    if(gson.containsKey("story")){
-      gson.remove("story");
-    }
-    if(gson.containsKey("friends")){
-      gson.remove("friends");
-    }
+    user_store.setString("userdata", jsonEncode(gson));
+    user_store.setDouble("volume", 0);
+
     List saved_users = [];
     if (user_store.containsKey("saved_users")) {
       saved_users = json.decode(user_store.getString("saved_users").toString());
@@ -183,8 +181,6 @@ class FirstPageState extends State<FirstPage> {
       }
       user_store.setString("saved_users", json.encode(saved_users));
     }
-    user_store.setString("userdata", json.encode(gson));
-    user_store.setDouble("volume", 0);
   }
 
   @override

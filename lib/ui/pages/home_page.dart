@@ -50,7 +50,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void initState() {
-    initialize_user();
+    usermap = widget.usermap;
    show_posts(post_limit);
    posts_scroll_controller.addListener(() async{
      if(posts_scroll_controller.position.pixels == posts_scroll_controller.position.maxScrollExtent){
@@ -69,7 +69,7 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context){
     return Scaffold(
         backgroundColor: Theme.of(context).colorScheme.background,
         body: Container(
@@ -88,16 +88,18 @@ class _HomePageState extends State<HomePage> {
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       IconButton(
-                      onPressed: ()=>Navigator.pop(context),
-              icon: Icon(
-                Icons.arrow_back_rounded,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              iconSize: 30),
+                          onPressed: ()=>Navigator.pop(context),
+                          icon: Icon(
+                        Icons.arrow_back_rounded,
+                        size: 30,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                          iconSize: 30
+                      ),
                       Expanded(child: Container()),
                       IconButton(onPressed: ()=>Navigator.push(context, MaterialPageRoute(builder: (context) => NotificationsPage(),)), icon: Icon(
-                        CupertinoIcons.bell_fill,
-                        size: 22,
+                        CupertinoIcons.bell,
+                        size: 25,
                         color: Theme.of(context).colorScheme.primary,
                       )),
                       SizedBox(width: 5,),
@@ -111,85 +113,89 @@ class _HomePageState extends State<HomePage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                  HeaderText(text: "Axel"),
-                  Gap(20),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Container(
-                        padding: const EdgeInsets.only(left: 20),
-                        height: 90,
-                        child: Row(
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              mainAxisAlignment: MainAxisAlignment.center,
+                      HeaderText(text: "Axel"),
+                      Gap(20),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Container(
+                            padding: const EdgeInsets.only(left: 20),
+                            height: 90,
+                            child: Row(
                               children: [
-                                Stack(children: [
-                                  StoryWidget(
-                                    boxDec: usermap.containsKey("profile")? customImageDec(usermap["profile"].toString()): defaultImageDec(),
-                                    size: usermap.containsKey("story")? 67: 64,
-                                    first_spacing: usermap.containsKey("story")? 2:0,
-                                    second_spacing: usermap.containsKey("story")? 2:0,),
-                                  Positioned(
-                                      bottom: 0,
-                                      right: 3,
-                                      child: Container(
-                                        width: 24,
-                                        height: 24,
-                                        decoration: BoxDecoration(
-                                          color: Colors.blue,
-                                          border: Border.all(color: Theme.of(context).colorScheme.background, width: 3),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: Icon(
-                                          CupertinoIcons.add,
-                                          size: 12,
-                                          color: Colors.white,
-                                        ),
-                                      ))
-                                ],),
-                                const SizedBox(
-                                  height: 5,
-                                ),
-                                Text(
-                                  "Create story",
-                                  style: GoogleFonts.varelaRound(
-                                      color: Theme.of(context).colorScheme.primary,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.bold),
-                                )
-                              ],
-                            ),
-                            ...List.generate(
-                                story_list.length,
-                                    (index) => Column(
+                                Column(
                                   crossAxisAlignment: CrossAxisAlignment.center,
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    StoryWidget(
-                                        boxDec: story_list[index]
-                                            .containsKey('profile')
-                                            ? customImageDec(story_list[index]
-                                        ["profile"]
-                                            .toString())
-                                            : defaultImageDec(),
-                                        size: 67),
+                                    Stack(children: [
+                                      StoryWidget(
+                                        boxDec: usermap.containsKey("profile")? customImageDec(usermap["profile"].toString()): defaultImageDec(),
+                                        size: usermap.containsKey("story")? 67: 64,
+                                        first_spacing: usermap.containsKey("story")? 2:0,
+                                        second_spacing: usermap.containsKey("story")? 2:0,),
+                                      Positioned(
+                                          bottom: -1,
+                                          right: 3,
+                                          child: Container(
+                                            width: 24,
+                                            height: 24,
+                                            decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                color: Theme.of(context).colorScheme.background
+                                            ),
+                                            padding: EdgeInsets.all(3),
+                                            child: Container(
+                                              width: double.maxFinite,
+                                              height: double.maxFinite,
+                                              decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color: Colors.blue
+                                              ),
+                                              child: Icon(CupertinoIcons.plus, color: Colors.white, size: 13,),
+                                            ),
+                                          ))
+                                    ],),
                                     const SizedBox(
-                                      height: 3,
+                                      height: 5,
                                     ),
                                     Text(
-                                      story_list[index]["name"].toString(),
+                                      "Create story",
                                       style: GoogleFonts.varelaRound(
                                           color: Theme.of(context).colorScheme.primary,
                                           fontSize: 13,
                                           fontWeight: FontWeight.bold),
                                     )
                                   ],
-                                ))
-                          ],
-                        )),
-                  ),
-                    SizedBox(height: 30,),
+                                ),
+                                ...List.generate(
+                                    story_list.length,
+                                        (index) => Column(
+                                      crossAxisAlignment: CrossAxisAlignment.center,
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        StoryWidget(
+                                            boxDec: story_list[index]
+                                                .containsKey('profile')
+                                                ? customImageDec(story_list[index]
+                                            ["profile"]
+                                                .toString())
+                                                : defaultImageDec(),
+                                            size: 67),
+                                        const SizedBox(
+                                          height: 3,
+                                        ),
+                                        Text(
+                                          story_list[index]["name"].toString(),
+                                          style: GoogleFonts.varelaRound(
+                                              color: Theme.of(context).colorScheme.primary,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.bold),
+                                        )
+                                      ],
+                                    ))
+                              ],
+                            )),
+                      ),
+                      Gap(30),
 
                   ],),),
                 Divider(),
@@ -234,30 +240,24 @@ class _HomePageState extends State<HomePage> {
 
   Widget avatarTab() {
     return GestureDetector(
-      onTap: ()=>Navigator.push(context, MaterialPageRoute(builder: (context) => HandlePage(usermap: usermap,),)),
+      onTap: ()=>Navigator.push(context, MaterialPageRoute(builder: (context) => HandlePage(usermap: usermap, current_user_map: usermap),)),
       child: StoryWidget(
-        size: 27,
+        size: 28,
         boxDec: usermap.containsKey("profile")? customImageDec(usermap["profile"].toString()): defaultImageDec(),
         first_spacing: 0,
-        second_spacing: 1,
+        second_spacing: 2,
         spacing_color: Theme.of(context).colorScheme.primary
       ),
     );
   }
 
   //methods and voids
-  Future<void> initialize_user()async{
-    setState(() {
-      usermap = widget.usermap;
-    });
-  }
   Future<void> show_posts(int _post_limit) async {
     posts_ref.once(DatabaseEventType.value).then((value) {
       List<Map<dynamic, dynamic>> _posts_list = [];
       DataSnapshot snap = value.snapshot;
       for (final snap_child in snap.children) {
-        Map<dynamic, dynamic> user_posts =
-        snap_child.value as Map<dynamic, dynamic>;
+        Map<dynamic, dynamic> user_posts = snap_child.value as Map<dynamic, dynamic>;
         user_posts.forEach((key, value) {
          _posts_list.add(value);
         });

@@ -4,14 +4,19 @@ import 'dart:developer';
 import 'dart:ui';
 import 'dart:io' as io;
 
+import 'package:axel_project/ui/custom_widgets/verified_icon.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:gap/gap.dart';
 
 import '../custom_widgets/frosted_glass.dart';
+
+import 'package:axel_project/classes/user.dart';
+import '../custom_widgets/heart_animation.dart';
 import '../custom_widgets/story_widget.dart';
 import 'package:axel_project/main.dart';
 import 'package:axel_project/ui/profile_page.dart';
 import '../saved_accounts.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_auth/firebase_auth.dart' as Fauth;
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -28,7 +33,8 @@ import '../handle_pages/tagges.dart';
 
 class HandlePage extends StatefulWidget {
   final Map<dynamic, dynamic> usermap;
-  HandlePage({super.key, required this.usermap});
+  final Map<dynamic,dynamic>? current_user_map;
+  HandlePage({super.key, required this.usermap, this.current_user_map});
 
   @override
   State<HandlePage> createState() => _HandlePageState();
@@ -36,32 +42,31 @@ class HandlePage extends StatefulWidget {
 
 class _HandlePageState extends State<HandlePage> with TickerProviderStateMixin {
 
-  FirebaseAuth auth = FirebaseAuth.instance;
+  Fauth.FirebaseAuth auth = Fauth.FirebaseAuth.instance;
   DatabaseReference posts_ref = FirebaseDatabase.instance.ref();
   DatabaseReference stories_ref = FirebaseDatabase.instance.ref();
-  late StreamSubscription<DatabaseEvent> post_events, user_event;
+  late StreamSubscription<DatabaseEvent> post_events, handle_user_event, current_user_event, reel_event;
   late TabController tab_controller;
   late SharedPreferences pref;
 
   GlobalKey key1 = GlobalKey();
+  late User current_user, handle_user;
 
-  int followers = 0, following = 0;
-  int pages_index = 0;
-  double expanded_height = 0;
-  double radius = 3;
-  bool _followiNG = false;
-  String name = "";
-  String bio = "Add Bio?";
-  bool public_friendship = false;
+  int followers = 0, following = 0, pages_index = 0;
+  double expanded_height = 0, radius = 3;
+  bool is_following = false, public_friendship = false, is_animating_follow = false, is_expanded = false;
+  String name = "",bio = "Add Bio?";
+
 
   var usermap = <dynamic, dynamic>{};
   var me = <dynamic,dynamic>{};
   var followers_list = <Map<dynamic, dynamic>>[];
   var following_list = <Map<dynamic, dynamic>>[];
-  late var story_list = <Map<dynamic, dynamic>>[];
-  late var posts_list = <Map<dynamic, dynamic>>[];
-  late var request_list = <String>[];
-  late var friends_list = <String>[];
+  var story_list = <Map<dynamic, dynamic>>[];
+  var posts_list = <Map<dynamic, dynamic>>[];
+  var request_list = <String>[];
+  var friends_list = <String>[];
+  late var pages = [];
   var popup_list = <Map<dynamic,dynamic>>[
     {"icon": Icons.settings, "title": "Settings"},
     {"icon": Icons.privacy_tip_rounded, "title": "Privacy"},
@@ -71,18 +76,23 @@ class _HandlePageState extends State<HandlePage> with TickerProviderStateMixin {
 
 
 
-  void initializeUserdata() async {
-    final SharedPreferences user_store = await SharedPreferences.getInstance();
-    String gsonString = user_store.getString("userdata").toString();
-    me = json.decode(gsonString);
-  }
 
   @override
   void initState() {
     tab_controller = TabController(length: 3, vsync: this);
     initializeUserdata();
+    if(widget.current_user_map != null){
+      current_user = User.fromJson(widget.current_user_map!);
+    }
     usermap = widget.usermap;
+    handle_user = User.fromJson(usermap);
+    pages = [
+      AllPosts(usermap: usermap),
+      OnlyReels(usermap: usermap),
+      Tagged(usermap: usermap),
+    ];
     showStats();
+
     tab_controller.addListener(() {
       setState(() {});
     });
@@ -91,17 +101,15 @@ class _HandlePageState extends State<HandlePage> with TickerProviderStateMixin {
           (key1.currentContext!.findRenderObject() as RenderBox).size.height;
     });
     super.initState();
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light.copyWith(
-        systemNavigationBarIconBrightness: Brightness.dark,
-        systemNavigationBarColor: Colors.white,
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light));
+
   }
 
   @override
   void dispose() {
+    reel_event.cancel();
     post_events.cancel();
-    user_event.cancel();
+    handle_user_event.cancel();
+    current_user_event.cancel();
     tab_controller.removeListener(() {});
     tab_controller.dispose();
     super.dispose();
@@ -111,15 +119,16 @@ class _HandlePageState extends State<HandlePage> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     //first we convert all mentions and hashtags in the user's bio to varying colours
     String _bio = "";
-    bool has_requested_friend = request_list.contains(me["uid"].toString());
-    bool is_friend = friends_list.contains(me["uid"].toString()) && !has_requested_friend;
-    log("is requested is: " + has_requested_friend.toString());
-    log("is friend: " + is_friend.toString());
+    bool has_story = handle_user.hasStory;
+    bool is_me = handle_user.uid == current_user.uid;
+    bool has_requested_friend = request_list.contains(current_user.uid);
+    bool is_friend = friends_list.contains(current_user.uid) && !has_requested_friend;
+
 
     List<String> parts = [];
     List<TextSpan> textSpans = [];
-    if (usermap.containsKey("bio")) {
-      _bio = usermap["bio"].toString();
+    if (handle_user.hasBio) {
+      _bio = handle_user.bio;
       RegExp mentionRegex = RegExp(r'@([a-zA-Z_]+)');
       RegExp hashRegex = RegExp(r'#([a-zA-Z_]+)');
       RegExp linkRegex = RegExp(r'https?:\/\/\S+');
@@ -132,652 +141,393 @@ class _HandlePageState extends State<HandlePage> with TickerProviderStateMixin {
             linkRegex.hasMatch(part)) {
           return TextSpan(
               text: part + ' ',
-              style: GoogleFonts.varelaRound(color: Colors.white70));
+              style: GoogleFonts.varelaRound(color: Colors.blue));
         } else {
           return TextSpan(
               text: part + ' ',
               style: GoogleFonts.varelaRound(
-                  color: Colors.white.withOpacity(0.95)));
+                  color: Theme.of(context).colorScheme.primary));
         }
       }).toList();
     }
-    // Done...
+    //Our header widget where the user's profile picture, name, and stats are shown.
+    Widget header(){
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: MediaQuery.of(context).size.width,
+            padding: const EdgeInsets.only( left: 9, right: 20),
+            height: 70,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: Colors.transparent,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                IconButton(
+                    onPressed: ()=>Navigator.pop(context),
+                    icon: Icon(
+                      Icons.arrow_back_rounded,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    iconSize: 25),
+                Expanded(child: Container()),
+                IconButton(
+                    onPressed: (){
+                      if(is_me){
+                        showBottomBar();
+                      }
+                      if(has_requested_friend){
+                        handle_user.delete_friend_request(current_user: current_user);
+                      }
+                      if(is_friend){
 
-
-//Our custom box decorations:
-    BoxDecoration _customImageDec() {
-      return BoxDecoration(
-          shape: BoxShape.rectangle,
-          image: DecorationImage(
-            image: NetworkImage(usermap['profile'].toString()),
-            fit: BoxFit.cover,
-          ));
-    }
-
-    BoxDecoration _defaultImageDec() {
-      return const BoxDecoration(
-          shape: BoxShape.rectangle, gradient: LinearGradient(colors: [Colors.blueAccent, Colors.purpleAccent], begin: Alignment.topLeft, end: Alignment.bottomRight));
-    }
-
-    Future<BoxDecoration> load_cache_image(String url)async {
-      io.File cached_image = await DefaultCacheManager().getSingleFile(url);
-      return BoxDecoration(
-          shape: BoxShape.rectangle,
-          image: DecorationImage(image: FileImage(
-            cached_image,
+                      }
+                      else{
+                        handle_user.send_friend_request(current_user: current_user);
+                      }
+                    },
+                    icon: Icon(
+                      is_me? CupertinoIcons.line_horizontal_3: has_requested_friend? Icons.person_add_disabled: is_friend? CupertinoIcons.chat_bubble: Icons.person_add_alt_1,
+                      color: Theme.of(context).colorScheme.primary,
+                      size: 27,
+                    ))
+              ],
+            ),
           ),
-          fit: BoxFit.cover),
-      );
-    }
-
-//Our header widget where the user's profile picture, name, and stats are shown.
-    Widget header = Stack(
-      children: [
-        usermap.containsKey("profile")? FutureBuilder(
-          future: load_cache_image(usermap["profile"].toString()),
-          builder: (context, snapshot){
-          if(snapshot.hasData){
-            return Container(
-              width: double.maxFinite,
-              height: expanded_height + 50,
-              decoration: snapshot.requireData,
-            );
-          }
-          else{
-            return Container(
-              width: double.maxFinite,
-              height: expanded_height + 50,
-              decoration: BoxDecoration(color: Colors.black),
-            );
-          }
-        },):
-        Container(
-          width: double.maxFinite,
-          height: expanded_height + 50,
-          decoration: _defaultImageDec(),
-        ),
-        BackdropFilter(
-          filter: ImageFilter.blur(sigmaY: 5, sigmaX: 5),
-          child: Container(
-            width: double.maxFinite,
-            height: expanded_height + 50,
-            color: Colors.black.withOpacity(0.15),
-          ),
-        ),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: MediaQuery.of(context).size.width,
-              padding: const EdgeInsets.only(top: 60, left: 9, right: 20),
-              height: 85,
-              alignment: Alignment.bottomCenter,
-              decoration: const BoxDecoration(
-                color: Colors.transparent,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+          GestureDetector(
+            onTap: (){
+              if(has_story){
+                //TODO: view_story
+              }
+              else{
+                if(is_me){
+                  Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => ProfilePage(usermap: usermap,),
+                      ));
+                }
+                else{
+                  setState(()=>is_animating_follow = true);
+                  if(handle_user.isFollowing(current_user: current_user)){
+                    handle_user.unfollow(current_user: current_user);
+                  }
+                  else{
+                    handle_user.follow(current_user: current_user);
+                  }
+                }
+              }
+            },
+            onDoubleTap: (){
+              if(has_story && !is_me){
+                setState(()=>is_animating_follow = true);
+                if(handle_user.isFollowing(current_user: current_user)){
+                  handle_user.unfollow(current_user: current_user);
+                }
+                else{
+                  handle_user.follow(current_user: current_user);
+                }
+              }else{
+                if(has_story){
+                  Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => ProfilePage(usermap: usermap,),
+                      ));
+                }
+              }
+            },
+            child: HeartAnimation(
+              is_animating: is_animating_follow,
+              duration: const Duration(milliseconds: 400),
+              onEnd: () => setState(()=>is_animating_follow = false),
+              child: Stack(
                 children: [
-                  IconButton(
-                      onPressed: ()=>Navigator.pop(context),
-                      icon: const Icon(
-                        Icons.arrow_back_rounded,
-                        color: Colors.white,
-                      ),
-                      iconSize: 30),
-                  Expanded(child: Container()),
-                  Visibility(
-                    visible: usermap["uid"].toString() ==
-                        FirebaseAuth.instance.currentUser!.uid,
-                    child: IconButton(
-                        onPressed: () => showBottomBar(),
-                        icon: Icon(
-                          Icons.menu_rounded,
-                          color: Colors.white,
-                          size: 27,
-                        )),
+                  StoryWidget(
+                    margin: EdgeInsets.zero,
+                    boxDec: customImageDec(handle_user.profile),
+                    spacing_color: Theme.of(context).colorScheme.background,
+                    size:has_story? 90 : 85,
+                    story_is_seen: false,
+                    second_spacing: has_story ? 4 : 0,
+                    first_spacing: has_story ? 2 : 0,
+                  ),
+                  Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child:Container(
+                        width: 27,
+                        height: 27,
+                        decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Theme.of(context).colorScheme.background
+                        ),
+                        padding: EdgeInsets.all(4),
+                        child: Container(
+                          width: double.maxFinite,
+                          height: double.maxFinite,
+                          decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color:!is_following || is_me?Colors.blue: Colors.purpleAccent
+                          ),
+                          child: Icon(is_me? Icons.edit:is_following? CupertinoIcons.hand_thumbsup_fill:CupertinoIcons.plus, color: Colors.white, size: 12,),
+                        ),
+                      )
                   ),
                 ],
               ),
             ),
-            const SizedBox(
-              height: 20,
+          ),
+          Gap(10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+               "@${handle_user.nickname}",
+                style: GoogleFonts.varelaRound(
+                    fontSize: 16,
+                    color: Theme.of(context).colorScheme.primary,
+                    fontWeight: FontWeight.w600),
+              ),
+              Gap(2),
+              Visibility(
+                  visible: handle_user.isVerified,
+                  child: VerifiedIcon(size: 18,)),
+            ]
+          ),
+          Gap(10),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: MediaQuery.of(context).size.width * 0.25),
+            child: Visibility(
+              visible: handle_user.uid ==  current_user.uid? true : (usermap.containsKey("bio") ? true : false),
+              child: GestureDetector(
+                onTap: () => !handle_user.hasBio?
+                Navigator.of(context).push(MaterialPageRoute(
+                    builder: (context) => ProfilePage(usermap: usermap,)))
+                    : setState(()=>is_expanded = !is_expanded),
+                child: handle_user.hasBio?
+                    RichText(
+                    maxLines: 10,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    text: TextSpan(
+                        style: GoogleFonts.varelaRound(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        children: textSpans))
+                    : Text(
+                        "Add a bio + ",
+                        style: GoogleFonts.varelaRound(
+                          fontSize: 12,
+                          color: Colors.blue,
+                          fontWeight: FontWeight.w500,
+                        ),
+                ),
+              ),
             ),
-            StoryWidget(
-              boxDec: usermap.containsKey("profile")
-                  ? customImageDec(usermap['profile'].toString())
-                  : defaultImageDec(),
-              spacing_color: Colors.black,
-              size: usermap.containsKey("story") ? 90 : 85,
-              story_is_seen: false,
-              second_spacing: usermap.containsKey("story") ? 4 : 0,
-              first_spacing: usermap.containsKey("story") ? 2 : 0,
-            ),
-            SizedBox(
-              height: 10,
-            ),
-            Row(
+          ),
+          Gap(15),
+          Container(
+            width: double.maxFinite,
+            margin: EdgeInsets.symmetric(horizontal: MediaQuery.of(context).size.width * 0.12),
+            height: 60,
+            alignment: Alignment.center,
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  usermap["nickname"].toString(),
-                  style: GoogleFonts.varelaRound(
-                      fontSize: 14,
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(
-                  width: 4,
-                ),
-                Visibility(
-                    visible: usermap!["verified"] == true,
-                    child: Stack(
-                      alignment: Alignment.center,
+                Expanded(
+                   child: Column(
+                     crossAxisAlignment: CrossAxisAlignment.center,
+                     mainAxisAlignment: MainAxisAlignment.center,
+                     children: [
+                       Text(following_list.length.toString(),
+                         style: GoogleFonts.varela(
+                           fontSize: 16,
+                           fontWeight: FontWeight.w600,
+                           color: Theme.of(context).colorScheme.primary
+                         ),
+                         ),
+                       Gap(6),
+                       Text("Following",
+                         style: GoogleFonts.varela(
+                             fontSize: 11,
+                             fontWeight: FontWeight.w500,
+                             color: Theme.of(context).colorScheme.primary
+                         ),
+                       ),
+
+                     ],
+                     )
+               ),
+                Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Container(
-                          width: 10,
-                          height: 10,
-                          color: Colors.white,
+                        Text(followers_list.length.toString(),
+                          style: GoogleFonts.varela(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: Theme.of(context).colorScheme.primary
+                          ),
                         ),
-                        Icon(
-                          Icons.verified_rounded,
-                          color: Colors.blue,
-                          size: 20,
+                        Gap(6),
+                        Text("Followers",
+                          style: GoogleFonts.varela(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: Theme.of(context).colorScheme.primary
+                          ),
                         ),
+
                       ],
-                    )),
+                    )
+                ),
+                Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(posts_list.length.toString(),
+                          style: GoogleFonts.varela(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: Theme.of(context).colorScheme.primary
+                          ),
+                        ),
+                        Gap(6),
+                        Text("Posts",
+                          style: GoogleFonts.varela(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: Theme.of(context).colorScheme.primary
+                          ),
+                        ),
+
+                      ],
+                    )
+                )
               ],
             ),
-            SizedBox(
-              height: 10,
-            ),
-            Padding(
-              padding: EdgeInsets.symmetric(
-                  horizontal: MediaQuery.of(context).size.width * 0.25),
-              child: Visibility(
-                visible: usermap["uid"].toString() ==
-                        FirebaseAuth.instance.currentUser!.uid
-                    ? true
-                    : (usermap.containsKey("bio") ? true : false),
-                child: GestureDetector(
-                  onTap: () => !usermap.containsKey("bio")
-                      ? Navigator.of(context).push(MaterialPageRoute(
-                          builder: (context) => ProfilePage()))
-                      : null,
-                  child: usermap.containsKey("bio")
-                      ? RichText(
-                          maxLines: 5,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          text: TextSpan(
-                              style: GoogleFonts.varelaRound(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                              ),
-                              children: textSpans))
-                      : Text(
-                          "Add a bio + ",
-                          style: GoogleFonts.varelaRound(
-                            fontSize: 12,
-                            color: Colors.blue,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                ),
-              ),
-            ),
-            SizedBox(
-              height: 15,
-            ),
-            Container(
-              constraints: BoxConstraints(maxHeight: 80),
-              alignment: Alignment.center,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 70,
-                    margin: EdgeInsets.only(right: 10),
-                    padding: EdgeInsets.all(5),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Text(
-                          followers.toString(),
-                          style: GoogleFonts.varelaRound(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white),
-                          textAlign: TextAlign.center,
-                        ),
-                        SizedBox(
-                          height: 4,
-                        ),
-                        Text(
-                          "Followers",
-                          style: GoogleFonts.varelaRound(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.white),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    width: 70,
-                    margin: EdgeInsets.symmetric(horizontal: 10),
-                    padding: EdgeInsets.all(5),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Text(
-                          following.toString(),
-                          style: GoogleFonts.varelaRound(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white),
-                          textAlign: TextAlign.center,
-                        ),
-                        SizedBox(
-                          height: 4,
-                        ),
-                        Text(
-                          "Following",
-                          style: GoogleFonts.varelaRound(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.white),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    width: 70,
-                    margin: EdgeInsets.only(left: 10),
-                    padding: EdgeInsets.all(5),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Text(
-                          posts_list.length.toString(),
-                          style: GoogleFonts.varelaRound(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white),
-                          textAlign: TextAlign.center,
-                        ),
-                        SizedBox(
-                          height: 4,
-                        ),
-                        Text(
-                          "Posts",
-                          style: GoogleFonts.varelaRound(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.white),
-                        ),
-                      ],
-                    ),
-                  )
-                ],
-              ),
-            ),
-            Row(
-              children: [
-                Visibility(
-                  visible: me["uid"].toString() == usermap["uid"].toString(),
-                  child: Expanded(
-                    child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 30),
-                        child: GestureDetector(
-                          onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => ProfilePage(),
-                              )),
-                          child: FrostedGlass(
-                            child: Text(
-                              "Edit Profile",
-                              style: GoogleFonts.varelaRound(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600),
-                            ),
-                            colors: [
-                              Colors.blue.withOpacity(0.45),
-                              Colors.blue.withOpacity(0.55)
-                            ],
-                            width: double.maxFinite,
-                            height: 40,
-                          ),
-                        )),
-                  ),
-                ),
-                Visibility(
-                  visible: me["uid"].toString() != usermap["uid"].toString(),
-                  child: Expanded(
-                    child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 15),
-                        child: GestureDetector(
-                          onTap: () => _followiNG ? unfollow() : follow(),
-                          child: FrostedGlass(
-                            child: Text(
-                              _followiNG ? "Unfollow" : "Follow",
-                              style: GoogleFonts.varelaRound(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600),
-                            ),
-                            colors: _followiNG
-                                ? [
-                                    Colors.white.withOpacity(0.25),
-                                    Colors.white.withOpacity(0.55)
-                                  ]
-                                : [
-                                    Colors.blue.withOpacity(0.45),
-                                    Colors.blue.withOpacity(0.55)
-                                  ],
-                            width: double.maxFinite,
-                            height: 40,
-                          ),
-                        )),
-                  ),
-                ),
-                Visibility(
-                  visible: me["uid"].toString() != usermap["uid"].toString() && public_friendship && !is_friend,
-                  child: Expanded(
-                    child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 15),
-                        child: GestureDetector(
-                          onTap: () => has_requested_friend? delete_request(): request_friend(),
-                          child: FrostedGlass(
-                            child: Text(
-                              has_requested_friend?"Request Sent":"Add friend",
-                              style: GoogleFonts.varelaRound(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600),
-                            ),
-                            colors: has_requested_friend? [
-                              Colors.white.withOpacity(0.25),
-                              Colors.white.withOpacity(0.55)
-                            ]: [
-                              Colors.purpleAccent.withOpacity(0.45),
-                              Colors.purpleAccent.withOpacity(0.55)
-                            ],
-                            width: double.maxFinite,
-                            height: 40,
-                          ),
-                        )),
-                  ),
-                ),
+          ),
+          Gap(20),
+          /**Button Container**/
+        ],
+      );
+    }
 
-              ],
-            ),
-            /**Button Container**/
-          ],
-        ),
-      ],
-    );
-
-    return Scaffold(
-        backgroundColor: Theme.of(context).colorScheme.background,
-        body: NestedScrollView(
-          physics: NeverScrollableScrollPhysics(),
-          headerSliverBuilder: (context, innerBoxIsScrolled) {
-            return [
-              SliverAppBar(
-                leading: null,
-                automaticallyImplyLeading: false,
-                backgroundColor: Colors.transparent,
-                elevation: 0,
-                iconTheme: null,
-                expandedHeight: expanded_height + 50,
-                flexibleSpace: FlexibleSpaceBar(
-                  background: Column(
-                    children: [
-                      Container(
-                        key: key1,
-                        color: Colors.transparent,
-                        child: header,
-                      )
-                    ],
-                  ),
-                ),
-                bottom: PreferredSize(
-                    child: Container(
-                      color: Colors.transparent,
-                      child: Container(
-                        padding: EdgeInsets.only(top: 12),
-                        decoration: BoxDecoration(
-                            color:Theme.of(context).colorScheme.background,
-                            borderRadius: BorderRadius.vertical(
-                                top: Radius.circular(30))),
-                        child: TabBar(
-                          controller: tab_controller,
-                          tabs: [
-                            Tab(
-                              icon: Icon(
-                                tab_controller.index == 0
-                                    ? CupertinoIcons.photo_fill
-                                    : CupertinoIcons.photo,
-                                color: tab_controller.index == 0
-                                    ? Colors.blue
-                                    : Theme.of(context).colorScheme.primary,
-                              ),
-                            ),
-                            Tab(
-                              icon: Icon(
-                                tab_controller.index == 1
-                                    ? CupertinoIcons.square_list_fill
-                                    : CupertinoIcons.square_list,
-                                color: tab_controller.index == 1
-                                    ? Colors.blue
-                                    : Theme.of(context).colorScheme.primary,
-                              ),
-                            ),
-                            Tab(
-                              icon: Icon(
-                                CupertinoIcons.memories,
-                                color: tab_controller.index == 2
-                                    ? Colors.blue
-                                    : Theme.of(context).colorScheme.primary,
-                              ),
-                            ),
+    return Padding(
+      padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
+      child: Scaffold(
+          backgroundColor: Theme.of(context).colorScheme.background,
+          body: NestedScrollView(
+            physics: NeverScrollableScrollPhysics(),
+              headerSliverBuilder: (context, innerBoxIsScrolled) {
+                return [
+                  SliverOverlapAbsorber(
+                    handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+                    sliver: SliverAppBar(
+                      leading: null,
+                      automaticallyImplyLeading: false,
+                      backgroundColor:  Theme.of(context).colorScheme.background,
+                      elevation: 0,
+                      iconTheme: null,
+                      expandedHeight: expanded_height,
+                      flexibleSpace: FlexibleSpaceBar(
+                        background: Column(
+                          children: [
+                            Container(
+                              key: key1,
+                              color: Theme.of(context).colorScheme.background,
+                              child: header(),
+                            )
                           ],
-                          indicatorColor: Colors.transparent,
                         ),
                       ),
                     ),
-                    preferredSize: Size(double.maxFinite, 50)),
-              ),
+
+                  ),
+                  SliverPersistentHeader(
+                    delegate: TabDelegate(TabBar(
+                      controller: tab_controller,
+                      tabs: [
+                        Tab(
+                          icon: Icon(
+                            tab_controller.index == 0
+                                ? CupertinoIcons.square_split_2x2_fill
+                                : CupertinoIcons.square_split_2x2,
+                            color: tab_controller.index == 0
+                                ? Theme.of(context).colorScheme.primary
+                                : Theme.of(context).colorScheme.secondary,
+                          ),
+                        ),
+                        Tab(
+                          icon: Icon(
+                            tab_controller.index == 1
+                                ? CupertinoIcons.play_arrow_solid
+                                : CupertinoIcons.play_arrow,
+                            color: tab_controller.index == 1
+                                ? Theme.of(context).colorScheme.primary
+                                : Theme.of(context).colorScheme.secondary,
+                          ),
+                        ),
+                        Tab(
+                          icon: Icon(
+                            CupertinoIcons.at,
+                            color: tab_controller.index == 2
+                                ? Theme.of(context).colorScheme.primary
+                                : Theme.of(context).colorScheme.secondary,
+                          ),
+                        ),
+                      ],
+                      onTap: (value) => setState(()=>pages_index = value),
+                      indicatorColor: Theme.of(context).colorScheme.primary,
+                      indicatorSize: TabBarIndicatorSize.label,
+                    )),
+                    pinned: true,
+                  )
+
             ];
           },
-          body: MediaQuery.removePadding(
-            context: context,
-            removeTop: true,
-            child: TabBarView(
-              controller: tab_controller,
-              children: [
-                AllPosts(
-                  usermap: usermap,
-                ),
-                OnlyPosts(
-                  usermap: usermap,
-                ),
-                OnlyReels(
-                  usermap: usermap,
-                ),
-              ],
-            ),
-          ),
-        ));
+              body: Builder(builder: (context) {
+                return CustomScrollView(
+                  slivers: [
+                    SliverOverlapInjector(handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context)),
+                    SliverFillRemaining(
+                      child: pages[pages_index],
+                    )
+                  ],
+                );
+              },))
+      ),
+    );
   }
 
-  Future<void> follow() async {
-//Note in this case that usermap is Map<dynamic,dynamic> of the followee while me is Map<dynamic,dynamic> of the peron who is about to follow someon
-    if (!_followiNG) {
-      DatabaseReference followers_ref = FirebaseDatabase.instance
-          .ref()
-          .child("users")
-          .child(usermap["uid"].toString())
-          .child("followers")
-          .child(me["uid"].toString());
-      var map = {
-        "uid": me["uid"].toString(),
-        "name": me["nickname"].toString(),
-      };
-      me.containsKey("profile")
-          ? map["profile"] = me["profile"].toString()
-          : null;
-      me.containsKey("verified")
-          ? map["verified"] = me["verified"].toString()
-          : null;
-      followers_ref.set(map);
-      DatabaseReference following_ref = FirebaseDatabase.instance
-          .ref()
-          .child("users")
-          .child(me["uid"].toString())
-          .child("following")
-          .child(usermap["uid"].toString());
-      var _map = {
-        "uid": usermap["uid"].toString(),
-        "name": usermap["nickname"].toString(),
-      };
-      usermap.containsKey("profile")
-          ? _map["profile"] = usermap["profile"].toString()
-          : null;
-      usermap.containsKey("verified")
-          ? _map["verified"] = usermap["verified"].toString()
-          : null;
-      following_ref.set(_map).whenComplete(() {
-        SnackBar snackBar = SnackBar(
-          behavior: SnackBarBehavior.floating,
-          elevation: 0,
-          content: Text(
-            "Followed ${usermap["nickname"].toString()} 👍",
-            style: GoogleFonts.varelaRound(
-                fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
-          ),
-          margin: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          duration: Duration(seconds: 2),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          backgroundColor: Colors.black87,
-        );
-        ScaffoldMessenger.of(context).showSnackBar(snackBar);
-        user_event.resume();
-      });
-    }
+
+  void initializeUserdata() async {
+    final SharedPreferences user_store = await SharedPreferences.getInstance();
+    String gsonString = user_store.getString("userdata").toString();
+    current_user = User.fromJsonString(gsonString);
+    me = jsonDecode(gsonString);
   }
-  Future<void> request_friend() async{
-    DatabaseReference request_ref = FirebaseDatabase.instance.ref().child("requests").child(widget.usermap["uid"].toString());
-
-    var map = <dynamic, dynamic>{
-      "name":me["nickname"].toString(),
-      "uid":me["uid"].toString(),
-      "time":DateTime.now().toString()
-    };
-    if(me.containsKey("profile")){
-      map["profile"] = me["profile"].toString();
-    }
-    if(me.containsKey("verified")){
-      map["verified"] = me["verified"];
-    }
-
-    request_ref.child(me["uid"].toString()).set(map).whenComplete((){
-      SnackBar snackBar = SnackBar(
-        behavior: SnackBarBehavior.floating,
-        elevation: 0,
-        content: Text(
-          "Requested ${usermap["nickname"].toString()} 👍",
-          style: GoogleFonts.varelaRound(
-              fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
-        ),
-        margin: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        duration: Duration(seconds: 2),
-        shape:
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        backgroundColor: Colors.black87,
-      );
-      ScaffoldMessenger.of(context).showSnackBar(snackBar);
-      request_ref.once(DatabaseEventType.value).then((value){
-        DataSnapshot snapshot = value.snapshot;
-        var _requests = <String>[];
-        for(final request_snap in snapshot.children){
-          _requests.add(request_snap.key.toString());
-        }
-        print(_requests.toString());
-        setState(() {
-          request_list = _requests;
-        });
-      });
-
-    });
-
-  }
-  Future<void> delete_request() async{
-    DatabaseReference request_ref = FirebaseDatabase.instance.ref().child("requests").child(widget.usermap["uid"].toString());
-
-    request_ref.child(me["uid"].toString()).remove().whenComplete(() {
-      request_ref.once(DatabaseEventType.value).then((value){
-        DataSnapshot snapshot = value.snapshot;
-        var _requests = <String>[];
-        for(final request_snap in snapshot.children){
-          _requests.add(request_snap.key.toString());
-        }
-        setState(() {
-          request_list = _requests;
-        });
-      });
-    });
-  }
-
-  Future<void> unfollow() async {
-    if (_followiNG) {
-      DatabaseReference followers_ref = FirebaseDatabase.instance
-          .ref()
-          .child("users")
-          .child(usermap["uid"].toString())
-          .child("followers")
-          .child(me["uid"].toString());
-      followers_ref.remove();
-      DatabaseReference following_ref = FirebaseDatabase.instance
-          .ref()
-          .child("users")
-          .child(me["uid"].toString())
-          .child("following")
-          .child(usermap["uid"].toString());
-      following_ref.remove().whenComplete(() {
-        SnackBar snackBar = SnackBar(
-          behavior: SnackBarBehavior.floating,
-          elevation: 0,
-          content: Text(
-            "Unfollowed ${usermap["nickname"].toString()} 😰😭",
-            style: GoogleFonts.varelaRound(
-                fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
-          ),
-          margin: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          duration: Duration(seconds: 2),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          backgroundColor: Colors.black87,
-        );
-        ScaffoldMessenger.of(context).showSnackBar(snackBar);
-        user_event.resume();
-      });
-    }
-  }
-
   Future<void> showStats() async {
-    DatabaseReference posts_ref = FirebaseDatabase.instance.ref().child("handles").child("posts");
-    DatabaseReference user_ref = FirebaseDatabase.instance.ref().child("users").child(widget.usermap["uid"].toString());
-    DatabaseReference request_ref = FirebaseDatabase.instance.ref().child("requests").child(widget.usermap["uid"].toString());
-    DatabaseReference friends_ref = user_ref.child("friends");
+    var posts_ref = FirebaseDatabase.instance.ref().child("handles").child("posts").child(handle_user.uid.toString());
+    var reels_ref = FirebaseDatabase.instance.ref().child("handles").child("reels").child(handle_user.uid.toString());
+    var handle_user_ref = FirebaseDatabase.instance.ref().child("users").child(handle_user.uid.toString());
+    var current_user_ref = FirebaseDatabase.instance.ref().child("users").child(current_user.uid.toString());
+    var request_ref = FirebaseDatabase.instance.ref().child("requests").child(widget.usermap["uid"].toString());
+    var friends_ref = handle_user_ref.child("friends");
+
+    var _reels_list = <Map<dynamic,dynamic>>[];
+    var _posts_list = <Map<dynamic,dynamic>>[];
 
 
-
+    //to check friend requests and friend's list update:
     friends_ref.once(DatabaseEventType.value).then((value){
       DataSnapshot snapshot = value.snapshot;
       var _friends = <String>[];
@@ -799,73 +549,61 @@ class _HandlePageState extends State<HandlePage> with TickerProviderStateMixin {
       });
     });
 
-    user_event = user_ref.onValue.listen((event) {
-      setState(() {
-        _followiNG = false;
-      });
+    //to update user stats when followed or follows someone:
+    handle_user_event = handle_user_ref.onValue.listen((event) {
       DataSnapshot snap_child = event.snapshot;
-      DataSnapshot followers_snap = snap_child.child("followers");
-      DataSnapshot following_snap = snap_child.child("following");
-      setState(() {
-        followers = snap_child.child("followers").children.length;
-        following = snap_child.child("following").children.length;
-      });
-
+      var users_map = snap_child.value as Map<dynamic,dynamic>;
       setState(() {
         public_friendship = (snap_child.child("public_friendship").value) != false;
-      });
-
-      //to know if the viewer  is following the account
-      for (final _f in event.snapshot.child("followers").children) {
-        if (_f.key == me["uid"].toString()) {
-          setState(() {
-            _followiNG = true;
-          });
-        }
-      }
-
-      final Map<dynamic, dynamic> _user = snap_child.value as Map<dynamic, dynamic>;
-      var keys = <String>[];
-      _user.forEach((key, value) {
-        if (key == "followers" ||
-            key == "following" ||
-            key == "friends" ||
-            key == "story") {
-          keys.add(key);
-        }
-      });
-      for (var key in keys) {
-        _user.remove(key);
-      }
-      setState(() {
-        usermap = _user;
+        handle_user = User.fromJson(users_map);
+        followers_list = handle_user.followers();
+        following_list = handle_user.followings();
       });
     });
+    current_user_event = current_user_ref.onValue.listen((event) {
+      DataSnapshot snap_child = event.snapshot;
+      var users_map = snap_child.value as Map<dynamic,dynamic>;
+      setState(() {
+        current_user = User.fromJson(users_map);
+      });
+    });
+
     post_events = posts_ref.onValue.listen((value) {
-      List<Map<dynamic, dynamic>> post_list = [];
+      _posts_list = [];
       for (final child in value.snapshot.children) {
-        if (child.key == usermap["uid"].toString()) {
-          Map<dynamic, dynamic> source_map =
-              child.value as Map<dynamic, dynamic>;
-          source_map.forEach((key, value) {
-            Map<dynamic, dynamic> post = value;
-            if (post.containsKey("likes")) {
-              post.remove("likes");
-            }
-            if (post.containsKey("comments")) {
-              post.remove("comments");
-            }
-            post_list.add(post);
-          });
+        var post = child.value as Map<dynamic,dynamic>;
+        if (post.containsKey("likes")) {
+          post.remove("likes");
         }
+        if (post.containsKey("comments")) {
+          post.remove("comments");
+        }
+        _posts_list.add(post);
       }
       setState(() {
-        posts_list = post_list;
+        posts_list = [..._posts_list, ..._reels_list];
       });
     });
-  }
+    reel_event = reels_ref.onValue.listen((value) {
+      _reels_list = [];
+      for (final child in value.snapshot.children) {
+        var reel = child.value as Map<dynamic,dynamic>;
+        if (reel.containsKey("likes")) {
+          reel.remove("likes");
+        }
+        if (reel.containsKey("comments")) {
+          reel.remove("comments");
+        }
+        _reels_list.add(reel);
+      }
+      setState(() {
+        posts_list = [..._posts_list, ..._reels_list];
+      });
+    });
 
+  }
   Future<void> logout() async {
+
     final SharedPreferences user_store = await SharedPreferences.getInstance();
     await auth.signOut().whenComplete(() {
       user_store.remove("userdata");
@@ -964,57 +702,84 @@ class _HandlePageState extends State<HandlePage> with TickerProviderStateMixin {
   }
 }
 
-class MyDelegate extends SliverPersistentHeaderDelegate {
-  TabBar tabBar;
-  MyDelegate(this.tabBar);
+class TabDelegate extends SliverPersistentHeaderDelegate {
+  final TabBar tabBar;
+  TabDelegate(this.tabBar);
   @override
-  Widget build(
-      BuildContext context, double shrinkOffset, bool overlapsContent) {
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
 // TODO: implement build
-    return Container(
-      color: Colors.blue.shade50,
-      child: Container(
-        padding: EdgeInsets.only(top: 12),
-        decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.background,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
-        child: tabBar,
-      ),
-    );
+    return Container(color:Theme.of(context).colorScheme.background, child: tabBar);
   }
 
   @override
-  double get maxExtent => tabBar.preferredSize.height + 13;
+  double get maxExtent => tabBar.preferredSize.height;
 
   @override
-  double get minExtent => tabBar.preferredSize.height + 13;
+  double get minExtent => tabBar.preferredSize.height;
 
   @override
   bool shouldRebuild(covariant SliverPersistentHeaderDelegate oldDelegate) {
-    return true;
+    return false;
   }
 }
 
-class CircleDecoration extends Decoration {
-  final double radius;
-  CircleDecoration({required this.radius});
-  @override
-  BoxPainter createBoxPainter([VoidCallback? onChanged]) {
-    return new box_painter(radius: radius);
-  }
-}
+//   Future<void> toggle_follow() async {
+// //Note in this case that usermap is Map<dynamic,dynamic> of the followee while me is Map<dynamic,dynamic> of the peron who is about to follow someon
+//     if (!is_following) {
+//       DatabaseReference followers_ref = FirebaseDatabase.instance
+//           .ref()
+//           .child("users")
+//           .child(usermap["uid"].toString())
+//           .child("followers")
+//           .child(me["uid"].toString());
+//       var map = {
+//         "uid": me["uid"].toString(),
+//         "name": me["nickname"].toString(),
+//       };
+//       me.containsKey("profile")
+//           ? map["profile"] = me["profile"].toString()
+//           : null;
+//       me.containsKey("verified")
+//           ? map["verified"] = me["verified"].toString()
+//           : null;
+//       followers_ref.set(map);
+//       DatabaseReference following_ref = FirebaseDatabase.instance
+//           .ref()
+//           .child("users")
+//           .child(me["uid"].toString())
+//           .child("following")
+//           .child(usermap["uid"].toString());
+//       var _map = {
+//         "uid": usermap["uid"].toString(),
+//         "name": usermap["nickname"].toString(),
+//       };
+//       usermap.containsKey("profile")
+//           ? _map["profile"] = usermap["profile"].toString()
+//           : null;
+//       usermap.containsKey("verified")
+//           ? _map["verified"] = usermap["verified"].toString()
+//           : null;
+//       following_ref.set(_map).whenComplete(() {
+//         user_event.resume();
+//       });
+//     }
+//     else{
+//       DatabaseReference followers_ref = FirebaseDatabase.instance
+//           .ref()
+//           .child("users")
+//           .child(usermap["uid"].toString())
+//           .child("followers")
+//           .child(me["uid"].toString());
+//       followers_ref.remove();
+//       DatabaseReference following_ref = FirebaseDatabase.instance
+//           .ref()
+//           .child("users")
+//           .child(me["uid"].toString())
+//           .child("following")
+//           .child(usermap["uid"].toString());
+//       following_ref.remove().whenComplete(() {
+//         user_event.resume();
+//       });
+//     }
+//   }
 
-class box_painter extends BoxPainter {
-  double radius;
-  box_painter({required this.radius});
-
-  @override
-  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
-    Paint p = Paint();
-    p.color = Colors.blue;
-    p.isAntiAlias = true;
-    Offset _offset = Offset(configuration.size!.width / 2 + radius / 2,
-        configuration.size!.height - radius * 2);
-    return canvas.drawCircle(_offset, radius, p);
-  }
-}

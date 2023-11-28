@@ -1,8 +1,13 @@
 import 'dart:convert';
 import 'dart:developer';
 
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+
+import 'dart:io' as io;
+
 import '../custom_widgets/reel_widget.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:axel_project/classes/user.dart';
+import 'package:firebase_auth/firebase_auth.dart' as Fauth;
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,7 +16,8 @@ import 'package:video_player/video_player.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 class ReelsPage extends StatefulWidget {
-  const ReelsPage({super.key});
+  Map<dynamic,dynamic> usermap;
+  ReelsPage({super.key, required this.usermap});
 
   @override
   State<ReelsPage> createState() => _ReelsPageState();
@@ -19,13 +25,59 @@ class ReelsPage extends StatefulWidget {
 
 class _ReelsPageState extends State<ReelsPage>{
   DatabaseReference reels_ref = FirebaseDatabase.instance.ref("handles/reels");
-  Map<dynamic, dynamic> usermap = {};
-  List<Map<dynamic, dynamic>> reel_list = [];
+  DatabaseReference users_ref = FirebaseDatabase.instance.ref();
+
   String name = "";
   double volume = 0;
-  List<VideoPlayerController> controllers = [];
-  FirebaseAuth auth = FirebaseAuth.instance;
-  DatabaseReference users_ref = FirebaseDatabase.instance.ref();
+  late User current_user;
+
+  Map<dynamic, dynamic> usermap = {};
+  List<Map<dynamic, dynamic>> current_reels_list = [];
+  List<Map<dynamic, dynamic>> total_reels_list = [];
+
+  var post_limit = 5;
+  var is_loading_more_posts = false;
+
+  PageController controller = new PageController();
+
+  @override
+  void initState() {
+    // TODO: implement initState
+    current_user = User.fromJson(widget.usermap);
+    initializeUserdata();
+    show_reels(limit: post_limit);
+
+    super.initState();
+
+  }
+
+  @override
+  void dispose() {
+    super.dispose();
+  }
+
+
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+        backgroundColor: Colors.black,
+        body: PageView.builder(
+            itemCount: current_reels_list.length,
+            physics: BouncingScrollPhysics(),
+            scrollDirection: Axis.vertical,
+            itemBuilder: (context, index){
+              if(index +1 <=current_reels_list.length-1){
+                var next_reel_video_path = cached_video(current_reels_list[index+1]["attachments"].toString()).toString();
+              }
+
+              return ReelWidget(
+                reel: current_reels_list[index],
+                index: index, current_user: current_user,
+              );
+            }));
+  }
+
   void initializeUserdata() async {
     final SharedPreferences user_store = await SharedPreferences.getInstance();
     volume = (await user_store.getDouble("volume"))!;
@@ -39,21 +91,21 @@ class _ReelsPageState extends State<ReelsPage>{
       name = usermap["nickname"].toString();
     });
   }
-
-  Future<void> show_reels() async {
-    reels_ref.once(DatabaseEventType.value).then((value) {
+  Future<void> show_reels({required int limit}) async {
+    reels_ref.once(DatabaseEventType.value).then((value) async {
       List<Map<dynamic, dynamic>> _reel_list = [];
       DataSnapshot snap = value.snapshot;
       for (final snap_child in snap.children) {
-        Map<dynamic, dynamic> user_posts =
-            snap_child.value as Map<dynamic, dynamic>;
+        Map<dynamic, dynamic> user_posts = snap_child.value as Map<dynamic, dynamic>;
+        var index = 0;
         user_posts.forEach((key, value) {
-          _reel_list.add(value);
+          if (index <= limit) {
+            index ++;
+            _reel_list.add(value);
+          }
         });
       }
-      _reel_list.sort(
-        (a, b) => b["time"].toString().compareTo(a["time"].toString()),
-      );
+      _reel_list.sort((a, b) => b["time"].toString().compareTo(a["time"].toString()));
       _reel_list.sort((a, b) {
         bool following_a = false;
         bool following_b = false;
@@ -87,73 +139,44 @@ class _ReelsPageState extends State<ReelsPage>{
           return (following_b ? 1 : 0).compareTo(following_a ? 1 : 0);
         }
       });
+      setState(() {
+        total_reels_list = _reel_list;
+      });
       /*
       _reel_list.sort((a, b) =>
           ((b["uid"].toString() == usermap["uid"].toString()) ? 1 : 0)
               .compareTo(
                   (a["uid"].toString() == usermap["uid"].toString()) ? 1 : 0));*/
-      for (final reel in _reel_list) {
-        VideoPlayerController controller = VideoPlayerController.networkUrl(
-            Uri.parse(reel["attachments"].toString()));
-        controller.initialize().then((_) => mounted ?setState(() {}): null);
-        controller.addListener(() {});
-        controller.setVolume(volume);
-        controller.setLooping(true);
-        controllers.add(controller);
+      for(var reel in total_reels_list){
+        if(current_reels_list.length<=limit){
+          setState(() {
+            current_reels_list.add(reel);
+          });
+        }
       }
-      setState(() {
-        controllers = controllers;
-        reel_list = _reel_list;
-      });
+      for (final reel in current_reels_list) {
+        String _reel = await cached_video(reel["attachment"].toString());
+      }
     });
   }
-
-  @override
-  void initState() {
-    // TODO: implement initState
-   /*
-    initializeUserdata();
-    show_reels();
-    */
-
-    super.initState();
-
-  }
-
-  @override
-  void dispose() {
-    for (final controller in controllers) {
-      controller.dispose();
+  void load_more_reels(int _post_limit){
+    for(var reel in total_reels_list){
+      if(!total_reels_list.contains(reel)){
+        if(total_reels_list.length<=_post_limit){
+          setState(() {
+            current_reels_list.add(reel);
+          });
+        }
+      }
     }
-    super.dispose();
   }
 
+  Future<String> cached_video(String url)async{
+    var cache_manager = await DefaultCacheManager();
+    FileInfo  cache_file_info = await cache_manager.downloadFile(url);
+    final cached_video_path = cache_file_info.file.path;
 
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-        backgroundColor: Colors.black,
-        body: PageView.builder(
-            itemCount: reel_list.length,
-            physics: BouncingScrollPhysics(),
-            scrollDirection: Axis.vertical,
-            itemBuilder: (context, index) => VisibilityDetector(
-                  key: Key("reel-${index.toString()}"),
-                  onVisibilityChanged: (info) {
-                    if (info.visibleFraction != null && controllers[index].value.isInitialized) {
-                      if (info.visibleFraction == 0) {
-                        controllers[index].pause();
-                      } else {
-                        controllers[index].play();
-                      }
-                    }
-                  },
-                  child: ReelWidget(
-                    reel: reel_list[index],
-                    controller: controllers[index],
-                    controllers: controllers,
-                  ),
-                )));
+    return cached_video_path;
   }
+
 }

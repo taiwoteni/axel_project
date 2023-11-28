@@ -17,7 +17,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 class Root extends StatefulWidget {
-  const Root({super.key});
+  var usermap = <dynamic,dynamic>{};
+  Root({super.key, required this.usermap});
 
   @override
   State<Root> createState() => _RootState();
@@ -29,10 +30,10 @@ class _RootState extends State<Root> {
   double def_icon_size = 25;
   var pages;
 
-  Future<void> initializeUserdata() async {
-    final SharedPreferences user_store = await SharedPreferences.getInstance();
-    String gsonString = user_store.getString("userdata").toString();
-    usermap = json.decode(gsonString);
+
+  @override
+  void initState() {
+    usermap = widget.usermap;
     pages = <Map<dynamic,dynamic>>[
       {
         "page":HomePage(usermap: usermap),
@@ -47,30 +48,24 @@ class _RootState extends State<Root> {
         "unselected_icon":CupertinoIcons.chat_bubble_text,
       },
       {
-        "page":CameraPost(),
+        "page":CameraPost(usermap: usermap,),
         "label":"Post",
         "selected_icon":CupertinoIcons.plus_app_fill,
         "unselected_icon":CupertinoIcons.plus_app,
       },
       {
-        "page":SearchPage(),
-
+        "page":SearchPage( usermap: usermap,),
         "label":"Search",
         "selected_icon":CupertinoIcons.search_circle_fill,
         "unselected_icon":CupertinoIcons.search_circle,
       },
       {
-        "page":ReelsPage(),
+        "page":ReelsPage(usermap: usermap,),
         "label":"Reels",
         "selected_icon":CupertinoIcons.play_fill,
         "unselected_icon":CupertinoIcons.play,
       },
     ];
-    setState(() {});
-  }
-  @override
-  void initState() {
-    initializeUserdata();
     super.initState();
   }
 

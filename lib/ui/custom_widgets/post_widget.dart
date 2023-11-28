@@ -3,13 +3,17 @@ import "dart:convert";
 import "dart:developer";
 import "dart:ui" as ui;
 import "dart:io" as io;
+import "package:axel_project/ui/custom_widgets/post_index_indicator.dart";
+import "package:axel_project/ui/custom_widgets/reaction_widget.dart";
 import 'package:ffmpeg_kit_flutter/ffmpeg_kit.dart';
 import "package:axel_project/ui/custom_widgets/verified_icon.dart";
 import "package:ffmpeg_kit_flutter/ffmpeg_kit_config.dart";
 import "package:ffmpeg_kit_flutter/ffmpeg_session.dart";
 import "package:ffmpeg_kit_flutter/return_code.dart";
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import "package:flutter_svg/svg.dart";
 import "package:gap/gap.dart";
+import "package:lottie/lottie.dart";
 import "package:path_provider/path_provider.dart";
 import "frosted_glass.dart";
 import "page_indicator.dart";
@@ -115,17 +119,14 @@ class _PostWidgetState extends State<PostWidget> {
   }
 
   // Pre-set custom widgets
-  Widget image_widget(final String img){
+  Widget image_widget(final String img, final BoxConstraints constraints){
     return FutureBuilder(
       future: load_cache_image(img),
       builder: (context, snapshot) {
         if(snapshot.hasData && snapshot.data!=null) {
           return Image.file(
             snapshot.requireData,
-            width: MediaQuery
-                .of(context)
-                .size
-                .width,
+            width: constraints.maxWidth,
             fit: BoxFit.cover,
             height: image_height,
             errorBuilder: (context, error, stackTrace) =>
@@ -142,7 +143,7 @@ class _PostWidgetState extends State<PostWidget> {
         }
         else{
           return Container(
-            width: MediaQuery.of(context).size.width,
+            width: constraints.maxWidth,
             height: image_height,
             color: Theme.of(context).colorScheme.tertiary,
           );
@@ -150,424 +151,373 @@ class _PostWidgetState extends State<PostWidget> {
       }
     );
   }
-  Widget volume_widget(VideoPlayerController controller){
-    return GestureDetector(
-      onTap: () async {
-        toggle_volume(controller);
-        setState(() => ());
-      },
-      child: Container(
-          padding: EdgeInsets.all(8),
-          decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.7), shape: BoxShape.circle),
-          child: Icon(
-            volume == 0
-                ? CupertinoIcons.volume_off
-                : CupertinoIcons.volume_up,
-            color: Colors.white,
-            size: 15,
-          )),
+  Widget pause_widget(VideoPlayerController controller){
+    return Opacity(
+      opacity: controller.value.isPlaying || is_animating? 0:1,
+      child: HeartAnimation(
+        scale_multiplier: 1.3,
+        duration: const Duration(milliseconds: 500),
+        is_animating: is_animating_volume,
+        onEnd:()=> setState(() {is_animating_volume = false;}),
+        child: GestureDetector(
+          onTap: () {
+            toggle_play(controller);
+          },
+          child: Container(
+              padding: EdgeInsets.all(24),
+              decoration: BoxDecoration(color: Colors.black.withOpacity(0.7), shape: BoxShape.circle),
+              child: SvgPicture.asset(
+                "images/svg/play_filled.svg",
+                alignment: Alignment.center,
+                color: Colors.white,
+                width: 27,
+                height: 27,
+                fit: BoxFit.cover,
+
+              )),
+        ),
+      ),
     );
   }
   Widget header_widget() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 0, horizontal: 12),
-      child: ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: StoryWidget(
-          boxDec: !has_loaded_data
-              ? (widget.post.containsKey("profile")
-              ? customImageDec(widget.post["profile"].toString())
-              : defaultImageDec())
-              : (user.containsKey("profile")
-              ? customImageDec(user["profile"].toString())
-              : defaultImageDec()),
+    bool is_large_video = image_height>600;
+    return Container(
+      width: MediaQuery.of(context).size.width,
+      padding: EdgeInsets.symmetric(vertical: 12, horizontal: 30),
+      alignment: Alignment.center,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          StoryWidget(
+            margin: EdgeInsets.zero,
+            boxDec: !has_loaded_data
+                ? (widget.post.containsKey("profile")
+                ? customImageDec(widget.post["profile"].toString())
+                : defaultImageDec())
+                : (user.containsKey("profile")
+                ? customImageDec(user["profile"].toString())
+                : defaultImageDec()),
 
-          size: user.containsKey("story")?37: 34,
-          first_spacing: user.containsKey("story")?1.7:0,
-          second_spacing: user.containsKey("story")?1.5:0,
-        ),
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              widget.show_if_its_me &&
-                  widget.post["uid"].toString() ==
-                      usermap["uid"].toString()
-                  ? "You"
-                  : (!has_loaded_data
-                  ? widget.post["name"].toString()
-                  : user["nickname"].toString()),
-              style: GoogleFonts.varelaRound(
-                  fontSize: 13,
-                  color: Theme.of(context).colorScheme.primary,
-                  fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(
-              width: 5,
-            ),
-            Visibility(
-              visible: !has_loaded_data
-                  ? (widget.post!["verified"] == true)
-                  : user!["verified"] == true,
-              child: VerifiedIcon(size: 16),
-            ),
-          ],
-        ),
-        subtitle: widget.post.containsKey("location")?Row(children: [
-          Icon(
-            CupertinoIcons.location_solid,
-            size: 15,
-            color: Theme.of(context).colorScheme.primary,
+            size: user.containsKey("story")?37: 34,
+            first_spacing: user.containsKey("story")?1.7:0,
+            second_spacing: user.containsKey("story")?1.5:0,
           ),
-          SizedBox(width: 5,),
-          Text(widget.post["location"].toString(), style: GoogleFonts.varelaRound(color: Theme.of(context).colorScheme.primary, fontSize: 10),)
-        ],):null,
-        trailing: Icon(
-          Icons.more_vert_rounded,
-          color: Theme.of(context).colorScheme.primary,
-        ),
+          Gap(15),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    widget.show_if_its_me &&
+                        widget.post["uid"].toString() ==
+                            usermap["uid"].toString()
+                        ? "You"
+                        : (!has_loaded_data
+                        ? widget.post["name"].toString()
+                        : user["nickname"].toString()),
+                    style: GoogleFonts.varelaRound(
+                        fontSize: 14,
+                        color: is_large_video? Colors.white:Theme.of(context).colorScheme.primary,
+                        fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(
+                    width: 5,
+                  ),
+                  Visibility(
+                    visible: !has_loaded_data
+                        ? (widget.post!["verified"] == true)
+                        : user!["verified"] == true,
+                    child: VerifiedIcon(size: 16),
+                  ),
+                ],
+              ),
+              Gap(widget.post.containsKey("location")?4:0),
+              widget.post.containsKey("location")?Row(children: [
+                Icon(
+                  CupertinoIcons.location_solid,
+                  size: 13,
+                  color: is_large_video?(widget.post.containsKey("text-color")? Colors.black:Colors.white):Theme.of(context).colorScheme.primary,
+                ),
+                SizedBox(width: 5,),
+                Text(widget.post["location"].toString(), style: GoogleFonts.varelaRound(color: is_large_video?(widget.post.containsKey("text-color")? Colors.black:Colors.white):Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w400, fontSize: 10),)
+              ],):Gap(0)
+            ],)
+        ],
       ),
     );
   }
   Widget count_row(){
     return Visibility(
-      visible: files.length > 1,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          ...List.generate(
-              files.length,
-              growable: false,
-                  (index) => PageIndicator(
-                  active: current_page_index == index ? true : false))
-        ],
+      visible: files.length>1 || (files.isNotEmpty? files[current_page_index].containsKey("controller"):false),
+      child: Container(
+        width: MediaQuery.of(context).size.width,
+        padding: EdgeInsets.only(left: 30, right: 30, top: 10),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            ...List.generate(
+                files.length,
+                growable: false,
+                    (index) => PostIndexIndicator(progress: index==current_page_index? files[current_page_index]["progress"] ?? 1:current_page_index>index? 1:0,))
+          ],
+        ),
       ),
     );
   }
   Widget page_view(){
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Container(
-          width: MediaQuery.of(context).size.width,
-          height: image_height,
-          child: PageView.builder(
-              itemCount: files.length,
-              scrollDirection: Axis.horizontal,
-              onPageChanged: (value) {
-                setState(() {
-                  current_page_index = value;
-                });
-                //we pause all controllers
-                for(final file in files){
-                  if(file.containsKey("controller")){
-                    file["controller"].pause();
-                  }
-                }
-                if(files[value].containsKey("controller")){
-                  files[value]["controller"].play();
-                  log("played video");
-                }
-              },
-              itemBuilder: (context, index) {
-                final Map<dynamic,dynamic> file = files[index];
-                final bool is_image = !file.containsKey("controller");
-                if (is_image) {
-                  return FittedBox(
-                    fit: BoxFit.cover,
-                    child: GestureDetector(
-                      onDoubleTap: () => liked? unlike():like(),
-                      child:  image_widget(file["attachment"].toString()),
-                    ),
-                  );
-                }
-                else {
-                  final VideoPlayerController video_controller = file["controller"];
-                  log("controller [${index+1}] is initialized: ${video_controller.value.isInitialized}");
-                  return  LayoutBuilder(
-                    builder: (context, constraints) {
-                      //to dynamically fit he video and adjust where possible,
-                      //we get the boundaryWidth, boundaryHeight, videoHeight and videoWidth
-                      final double boundaryWidth = constraints.maxWidth;
-                      final double boundaryHeight = constraints.maxHeight;
-                      log("boundary height of video[${index}] is : " + boundaryHeight.toString());
-                      double videoWidth = video_controller.value.size.width;
-                      double videoHeight = video_controller.value.size.height;
-                      log("video height of controller[${index}]  is : " + videoHeight.toString());
-                      if (videoWidth <= boundaryWidth) {
-                        videoHeight = videoHeight * boundaryWidth / videoWidth;
-                        videoWidth = boundaryWidth;
-                      }
-                      if (videoHeight > boundaryHeight) {
-                        videoWidth = videoWidth * boundaryHeight / videoHeight;
-                        videoHeight = boundaryHeight;
-                      }
-                      return GestureDetector(
-                        onDoubleTap: ()=>liked?unlike():like(),
-                        onTap: ()=>toggle_volume(video_controller),
-                        child: Container(
-                          alignment: Alignment.center,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              SizedBox(
-                                width: double.maxFinite,
-                                height: double.maxFinite,
-                                child: AspectRatio(
-                                  aspectRatio: video_controller.value.aspectRatio,
-                                  child: VideoWidget(
-                                    controller: video_controller,
-                                  ),
-                                ),
-                              ),
-                              BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10), child: Container( width:double.maxFinite, height: double.maxFinite,color: Colors.white.withOpacity(0.0),)),
-                              Positioned(
-                                left: (boundaryWidth - videoWidth) / 2,
-                                top: (boundaryHeight - videoHeight) / 2,
-                                child: SizedBox(
-                                  width: videoWidth,
-                                  height: videoHeight,
-                                  child: VideoWidget(
-                                    controller: video_controller,
-                                  ),
-                                ),
-                              ),
-                              Positioned(
-                                  bottom: 20,
-                                  right: 20,
-                                  child: volume_widget(video_controller)),
-                              SizedBox(width: 50, height: 50, child: Opacity(
-                                opacity: is_animating_volume ? 1 : 0,
-                                child: HeartAnimation(
-                                    duration: const Duration(milliseconds: 700),
-                                    is_animating: is_animating_volume,
-                                    onEnd: () {
-                                      setState(() {
-                                        is_animating_volume = false;
-                                      });
-                                    },
-                                    child: Container(
-                                      width: 55,
-                                      height: 55,
-                                      decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: Colors.black.withOpacity(0.5)),
-                                      alignment: Alignment.center,
-                                      child: Icon(video_controller.value.volume == 0
-                                            ? CupertinoIcons.volume_off
-                                            : CupertinoIcons.volume_up,
-                                        size: 16,
-                                        color: Colors.white.withOpacity(0.8),
-                                      ),
-                                    )),
-                              ),),
+    bool has_image = false;
+    for(final attachment in files){
+      if(!attachment.containsKey("controller")){
+        has_image = true;
+      }
+    }
+    bool is_large_video = image_height>600;
+    return GestureDetector(
+      onDoubleTap: ()=>liked?unlike():like(),
+      child: Container(
+        width: double.maxFinite,
+        height: image_height,
+        margin: EdgeInsets.symmetric(horizontal: 15),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(20)),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  return PageView.builder(
+                      itemCount: files.length,
+                      scrollDirection: Axis.horizontal,
+                      onPageChanged: (value) {
+                        setState(() {
+                          current_page_index = value;
+                        });
+                        //we pause all controllers
+                        for(final file in files){
+                          if(file.containsKey("controller")){
+                            file["controller"].pause();
+                          }
+                        }
+                        if(files[value].containsKey("controller")){
+                          files[value]["controller"].play();
+                          log("played video");
+                        }
+                      },
+                      itemBuilder: (context, index) {
+                        final Map<dynamic,dynamic> file = files[index];
+                        final bool is_image = !file.containsKey("controller");
+                        if (is_image) {
+                          return FittedBox(
+                            fit: BoxFit.cover,
+                            child: image_widget(file["attachment"].toString(), constraints),
+                          );
+                        }
+                        else {
+                          final VideoPlayerController video_controller = file["controller"];
+                          log("controller [${index+1}] is initialized: ${video_controller.value.isInitialized}");
+                          //to dynamically fit he video and adjust where possible,
+                          //we get the boundaryWidth, boundaryHeight, videoHeight and videoWidth
+                          double boundaryWidth = constraints.maxWidth;
+                          double boundaryHeight = constraints.maxHeight;
+                          double videoWidth = video_controller.value.size.width;
+                          double videoHeight = video_controller.value.size.height;
+                          //The calculated width of video in respect to the screen width
+                          double calculated_width = (videoWidth / videoHeight) * boundaryHeight;
+                          //To check if video width respect to the height is greater than screen width
+                          if (calculated_width >= boundaryWidth) {
+                            calculated_width = boundaryWidth;
+                            //calculating the video height based on the video above
+                            videoHeight = (calculated_width / videoWidth) * videoHeight;
+                          }
+                          double vertical_margin = (boundaryHeight - videoHeight) / 2;
 
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  );
+
+                          return video_controller.value.isInitialized? GestureDetector(
+                            onTap: ()=>toggle_play(video_controller),
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: ((boundaryWidth - calculated_width) / 2)/2,
+                                vertical: (vertical_margin > boundaryHeight * 0.2
+                                    ? vertical_margin
+                                    : 0)/2,),
+                              color: Colors.black,
+                              width: constraints.maxWidth,
+                              height: constraints.maxHeight,
+                              child: SizedBox(
+                                width: calculated_width,
+                                height: videoHeight,
+                                child: VideoWidget(
+                                  controller: video_controller,
+                                ),
+                              ),
+                            ),
+                          ):LottieBuilder.asset("lottie/second_loading.json", fit: BoxFit.contain, repeat: true, width: double.maxFinite, alignment: Alignment.center, height: 50);
+                        }
+                      });
                 }
-              }),
+              ),
+              Visibility(
+                  visible: is_large_video || files.length>1 || files[current_page_index].containsKey("controller"),
+                  child: Positioned(
+                    top:0,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                            colors: [
+                              Colors.black.withOpacity(0.7),
+                              Colors.black.withOpacity(0.3),
+                              Colors.transparent
+                            ],
+                            begin: Alignment.topCenter,
+                            end:  Alignment.bottomCenter,
+                            tileMode: TileMode.mirror,
+                          ),
+
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          count_row(),
+                          Visibility(
+                            visible: is_large_video,
+                            child: Column(
+                              children: [
+                                header_widget(),
+                                Gap(10),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),)),
+              Visibility(
+                visible: is_large_video,
+                  child: Positioned(
+                    bottom: 0,
+                    child: Container(
+                      width: MediaQuery.of(context).size.width,
+                      decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.black.withOpacity(0.7),
+                              Colors.black.withOpacity(0.3),
+                              Colors.transparent
+                            ],
+                            begin: Alignment.bottomCenter,
+                            end:  Alignment.topCenter,
+                            tileMode: TileMode.mirror,
+                          )
+                      ),
+                      padding: EdgeInsets.symmetric(horizontal: 30, vertical: 10),
+                      child: reactions_row(),
+                    ),
+                  )),
+              files.length<=current_page_index?Gap(0):(files[current_page_index].containsKey("controller")? pause_widget(files[current_page_index]["controller"]):Gap(0)),
+              Opacity(
+                  opacity: is_animating ? 1 : 0,
+                  child: HeartAnimation(
+                    duration: const Duration(milliseconds: 700),
+                    is_animating: is_animating,
+                    onEnd: () {
+                      setState(() {
+                        is_animating = false;
+                      });
+                    },
+                    child: Icon(
+                      CupertinoIcons.heart_fill,
+                      size: 85,
+                      color: liked?Colors.red:Colors.white,
+                    ),)
+              ),
+            ],
+          ),
         ),
-        Visibility(
-          visible: files.length>1,
-          child: Positioned(
-              top:20,
-              left:20,
-              child: Container(
-              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(color: Colors.black.withOpacity(0.7), shape: BoxShape.circle),
-              child: Text("${current_page_index+1}/${files.length}", style: GoogleFonts.varelaRound(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 10),))),
-        ),
-        Positioned(
-            right: 0,
-            left: 0,
-            bottom: 0,
-            child: Container(
-                width: double.maxFinite,
-                padding: EdgeInsets.all(10),
-                color: Colors.black12.withOpacity(0.01),
-                child: count_row())),
-        Opacity(
-            opacity: is_animating ? 1 : 0,
-            child: HeartAnimation(
-              duration: const Duration(milliseconds: 700),
-              is_animating: is_animating,
-              onEnd: () {
-                setState(() {
-                  is_animating = false;
-                });
-              },
-              child: Icon(
-                CupertinoIcons.heart_fill,
-                size: 85,
-                color: liked?Colors.red:Colors.white,
-              ),)
-        )
-      ],
+      ),
     );
   }
   Widget reactions_row(){
-    return AnimatedContainer(
-      width: double.maxFinite,
-      height: comment_list.length!=0 || likes_list.length!=0 || repost_list.length!=0?30: 0 ,
-      duration: const Duration(milliseconds: 300),
-      curve: comment_list.length!=0 || likes_list.length!=0 || repost_list.length!=0? Curves.easeIn: Curves.easeOut,
-      child: Row(
-        children: [
-          Visibility(
-            visible:likes_list.length!=0,
-            child: Align(
-              widthFactor: 0.75,
-              child: Container(
-                width: 20,
-                height: 20,
-                padding: EdgeInsets.all(1.5),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Theme.of(context).colorScheme.background,
-                ),
-                child: Container(
-                  width: double.maxFinite,
-                  height: double.maxFinite,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.red.shade700,
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    CupertinoIcons.heart_fill,
-                    color: Colors.white,
-                    size: 10,
-                  ),
-                ),
+    bool is_large_video = image_height>600;
+    return Visibility(
+      visible: (likes_list.length + comment_list.length + repost_list.length) >0,
+      child: AnimatedContainer(
+        width: double.maxFinite,
+        height: comment_list.length!=0 || likes_list.length!=0 || repost_list.length!=0?30: 0 ,
+        duration: const Duration(milliseconds: 300),
+        curve: comment_list.length!=0 || likes_list.length!=0 || repost_list.length!=0? Curves.easeIn: Curves.easeOut,
+        child: Row(
+          children: [
+            ReactionWidget(badge_color: Colors.red, icon: CupertinoIcons.heart_fill),
+            ReactionWidget(badge_color: Colors.blue, icon: CupertinoIcons.chat_bubble_fill),
+            ReactionWidget(badge_color: Colors.purple, icon: CupertinoIcons.repeat_1),
+            SizedBox(width: 10,),
+            Text(
+              "${likes_list.length + comment_list.length + repost_list.length}",
+              style: GoogleFonts.varelaRound(
+                fontSize: 12,
+                color: is_large_video? Colors.white:Theme.of(context).colorScheme.primary,
+                fontWeight: FontWeight.w500,
               ),
             ),
-          ),
-          Visibility(
-            visible: comment_list.length!=0,
-            child: Align(
-              widthFactor: 0.75,
-              child: Container(
-                  width: 20,
-                  height: 20,
-                  padding: EdgeInsets.all(1.5),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Theme.of(context).colorScheme.background,
-                  ),
-                  child: Container(
-                    width: double.maxFinite,
-                    height: double.maxFinite,
-                    decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.blue),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      CupertinoIcons.chat_bubble_fill,
-                      color: Colors.white,
-                      size: 10,
-                    ),
-                  )),
-            ),
-          ),
-          Visibility(
-            visible: repost_list.length==0,
-            child: Align(
-                widthFactor: 0.75,
-                child: Container(
-                  width: 20,
-                  height: 20,
-                  padding: EdgeInsets.all(1.5),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Theme.of(context).colorScheme.background,
-                  ),
-                  child: Container(
-                    width: double.maxFinite,
-                    height: double.maxFinite,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.purple.withOpacity(0.8),
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      CupertinoIcons.repeat,
-                      color: Colors.white,
-                      size: 10,
-                    ),
-                  ),
-                )),
-          ),
-          SizedBox(width: 10,),
-          Text(
-            "${likes_list.length + comment_list.length + repost_list.length}" +
-                " " +
-                ((likes_list.length + comment_list.length + repost_list.length) == 1 ? "reaction" : "reactions"),
-            style: GoogleFonts.varelaRound(
-              fontSize: 12,
-              color: Theme.of(context).colorScheme.primary,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          Expanded(child: Row(mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Visibility(
-                  visible: likes_list.length>0,
-                  child: Row(
-                    children: [
-                      SizedBox(width: 5,),
-                      Text(
-                        "${likes_list.length}" +
-                            " " +
-                            ((likes_list.length) == 1 ? "like" : "likes"),
-                        style: GoogleFonts.varelaRound(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.w400,
-                        ),
-                      )
-                    ],
-                  )),
-              Visibility(
-                  visible: comment_list.length>0,
-                  child: Row(
-                    children: [
-                      SizedBox(width: 5,),
-                      Text(
-                        "${comment_list.length}" +
-                            " " +
-                            ((comment_list.length) == 1 ? "comment" : "comments"),
-                        style: GoogleFonts.varelaRound(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.w400,
-                        ),
-                      )
-                    ],
-                  )),
-              Visibility(
-                  visible: repost_list.length>0,
-                  child: Row(
-                    children: [
-                      SizedBox(width: 5,),
-                      Text(
-                        "${repost_list.length}" +
-                            " " +
-                            ((repost_list.length) == 1 ? "repost" : "reposts"),
-                        style: GoogleFonts.varelaRound(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.w400,
-                        ),
-                      )
-                    ],
-                  )),
-            ],))
-        ],
+            Expanded(child: Row(mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Visibility(
+                    visible: likes_list.length>0,
+                    child: Row(
+                      children: [
+                        SizedBox(width: 5,),
+                        Text(
+                          "${likes_list.length}" +
+                              " " +
+                              ((likes_list.length) == 1 ? "like" : "likes"),
+                          style: GoogleFonts.varelaRound(
+                            fontSize: 12,
+                            color: is_large_video? Colors.white: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        )
+                      ],
+                    )),
+                Visibility(
+                    visible: comment_list.length>0,
+                    child: Row(
+                      children: [
+                        SizedBox(width: 5,),
+                        Text(
+                          "${comment_list.length}" +
+                              " " +
+                              ((comment_list.length) == 1 ? "comment" : "comments"),
+                          style: GoogleFonts.varelaRound(
+                            fontSize: 12,
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        )
+                      ],
+                    )),
+                Visibility(
+                    visible: repost_list.length>0,
+                    child: Row(
+                      children: [
+                        SizedBox(width: 5,),
+                        Text(
+                          "${repost_list.length}" +
+                              " " +
+                              ((repost_list.length) == 1 ? "repost" : "reposts"),
+                          style: GoogleFonts.varelaRound(
+                            fontSize: 12,
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        )
+                      ],
+                    )),
+              ],))
+          ],
+        ),
       ),
     );
   }
@@ -670,7 +620,7 @@ class _PostWidgetState extends State<PostWidget> {
       RegExp hashRegex = RegExp(r'#([a-zA-Z_]+)');
       RegExp linkRegex = RegExp(r'https?:\/\/\S+');
       // Split the caption into parts based on mentions and hashtags:
-      parts = caption.split(' ');
+      parts = caption.split(RegExp(r'\s+'));
       // Create a list of TextSpan widgets with appropriate styles:
       textSpans = parts.map<TextSpan>((part) {
         if (mentionRegex.hasMatch(part) || hashRegex.hasMatch(part) || linkRegex.hasMatch(part)) {
@@ -680,7 +630,7 @@ class _PostWidgetState extends State<PostWidget> {
         } else {
           return TextSpan(
               text: part + ' ',
-              style: GoogleFonts.varela(color: Theme.of(context).colorScheme.secondary,fontStyle: FontStyle.normal, fontWeight: FontWeight.w200));
+              style: GoogleFonts.varela(color: Theme.of(context).colorScheme.primary,fontStyle: FontStyle.normal, fontWeight: FontWeight.w200));
         }
       }).toList();
     }
@@ -695,7 +645,11 @@ class _PostWidgetState extends State<PostWidget> {
          log("files are : ${files.toString()}");
          Map<dynamic,dynamic> file = files[current_page_index];
          if(!isImage(file["attachment"].toString()) && file.containsKey("controller")){
-           file["controller"].play();
+           if(file["controller"].value.isInitialized){
+             if (file["controller"].value.isPlaying) {
+               file["controller"].play();
+             }
+           }
          }
        }
        else{
@@ -715,16 +669,19 @@ class _PostWidgetState extends State<PostWidget> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            header_widget(),
-            Gap(2),
+            Visibility(
+              visible: image_height<=600,
+                child: header_widget()),
             page_view(),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 2),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Gap(10),
-                  reactions_row(),
+                  Visibility(
+                    visible: image_height<=600,
+                      child: reactions_row()),
                   Gap(7),
                   like_row(liked_by),
                   Gap(7),
@@ -736,7 +693,6 @@ class _PostWidgetState extends State<PostWidget> {
                 ],
               ),
             ),
-
           ],
         ),
       ),
@@ -748,16 +704,16 @@ class _PostWidgetState extends State<PostWidget> {
     var file_image = await DefaultCacheManager().getSingleFile(url);
     return file_image;
   }
-  Future<void> toggle_volume(VideoPlayerController controller) async {
-    final SharedPreferences user_store = await SharedPreferences.getInstance();
-    if (volume == 0) {
-      volume = 1;
-      controller.setVolume(volume);
-      user_store.setDouble("volume", volume);
+  Future<void> toggle_play(VideoPlayerController controller) async {
+    if (controller.value.isPlaying) {
+      setState(() {
+        is_animating_volume = true;
+        controller.pause();
+      });
     } else {
-      volume = 0;
-      controller.setVolume(volume);
-      user_store.setDouble("volume", volume);
+      setState(() {
+        controller.play();
+      });
     }
     setState(() {
       is_animating_volume = true;
@@ -793,8 +749,6 @@ class _PostWidgetState extends State<PostWidget> {
     });
   }
   Future<void> initialize_attachments() async{
-    final SharedPreferences user_store = await SharedPreferences.getInstance();
-    volume = user_store.getDouble("volume")?? 1;
     //initialize attachments and settings
     var _attachments = json.decode(widget.post["attachments"]);
     setState(() {
@@ -815,7 +769,14 @@ class _PostWidgetState extends State<PostWidget> {
           setState(() {});
           log("controller initialized");
         });
-        controller.setVolume(volume);
+        controller.setVolume(1);
+        controller.addListener(() {
+          if (controller.value.isInitialized) {
+            setState(() {
+              _file["progress"] = ((controller.value.position.inSeconds.toDouble()/controller.value.duration.inSeconds.toDouble())).toDouble();
+            });
+          }
+        });
         controller.setLooping(true);
         _file["controller"] = controller;
       }
@@ -953,5 +914,80 @@ class _PostWidgetState extends State<PostWidget> {
     });
   }
 
-
+  // PageView.builder(
+  // itemCount: files.length,
+  // scrollDirection: Axis.horizontal,
+  // onPageChanged: (value) {
+  // setState(() {
+  // current_page_index = value;
+  // });
+  // //we pause all controllers
+  // for(final file in files){
+  // if(file.containsKey("controller")){
+  // file["controller"].pause();
+  // }
+  // }
+  // if(files[value].containsKey("controller")){
+  // files[value]["controller"].play();
+  // log("played video");
+  // }
+  // },
+  // itemBuilder: (context, index) {
+  // final Map<dynamic,dynamic> file = files[index];
+  // final bool is_image = !file.containsKey("controller");
+  // if (is_image) {
+  // return LayoutBuilder(
+  // builder: (context, constraints) {
+  // return FittedBox(
+  // fit: BoxFit.cover,
+  // child: image_widget(file["attachment"].toString(), constraints),
+  // );
+  // }
+  // );
+  // }
+  // else {
+  // final VideoPlayerController video_controller = file["controller"];
+  // log("controller [${index+1}] is initialized: ${video_controller.value.isInitialized}");
+  // return video_controller.value.isInitialized? LayoutBuilder(
+  // builder: (context, constraints) {
+  // //to dynamically fit he video and adjust where possible,
+  // //we get the boundaryWidth, boundaryHeight, videoHeight and videoWidth
+  // double boundaryWidth = constraints.maxWidth;
+  // double boundaryHeight = constraints.maxHeight;
+  // double videoWidth = video_controller.value.size.width;
+  // double videoHeight = video_controller.value.size.height;
+  // //The calculated width of video in respect to the screen width
+  // double calculated_width = (videoWidth / videoHeight) * boundaryHeight;
+  // //To check if video width respect to the height is greater than screen width
+  // if (calculated_width >= boundaryWidth) {
+  // calculated_width = boundaryWidth;
+  // //calculating the video height based on the video above
+  // videoHeight = (calculated_width / videoWidth) * videoHeight;
+  // }
+  // double vertical_margin = (boundaryHeight - videoHeight) / 2;
+  //
+  // return GestureDetector(
+  // onTap: ()=>toggle_play(video_controller),
+  // child: Container(
+  // padding: EdgeInsets.symmetric(
+  // horizontal: ((boundaryWidth - calculated_width) / 2)/2,
+  // vertical: (vertical_margin > boundaryHeight * 0.2
+  // ? vertical_margin
+  //     : 0)/2,),
+  // color: Colors.black,
+  // width: constraints.maxWidth,
+  // height: constraints.maxHeight,
+  // child: SizedBox(
+  // width: calculated_width,
+  // height: videoHeight,
+  // child: VideoWidget(
+  // controller: video_controller,
+  // ),
+  // ),
+  // ),
+  // );
+  // },
+  // ):LottieBuilder.asset("lottie/second_loading.json", fit: BoxFit.contain, repeat: true, width: double.maxFinite, alignment: Alignment.center, height: 50);
+  // }
+  // })
 }

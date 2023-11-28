@@ -12,7 +12,8 @@ import 'package:lottie/lottie.dart';
 import '../custom_widgets/header_text.dart';
 
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key});
+  Map<dynamic,dynamic> usermap;
+  SearchPage({super.key, required this.usermap});
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -75,7 +76,7 @@ class _SearchPageState extends State<SearchPage> {
         });
         return ListTile(
           onTap: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (context) => HandlePage(usermap: array[index]),
+            builder: (context) => HandlePage(usermap: array[index], current_user_map: widget.usermap,),
           )),
           contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
           leading: StoryWidget(

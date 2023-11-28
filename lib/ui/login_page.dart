@@ -2,9 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer';
 
+import 'package:axel_project/ui/create_account.dart';
 import 'package:gap/gap.dart';
 
-import 'create_profile.dart';
+
 import 'custom_widgets/heart_animation.dart';
 import 'custom_widgets/text_widgets.dart';
 import 'home.dart';
@@ -135,7 +136,7 @@ class SecondPageState extends State<SecondPage> {
                 onTap: () {
                   Navigator.of(context)
                       .push(MaterialPageRoute(builder: (context) {
-                    return const CreateProfile();
+                    return const CreateAccount();
                   }));
                 },
                 child: Text(
@@ -426,7 +427,7 @@ class SecondPageState extends State<SecondPage> {
                     FocusScope.of(context).unfocus();
                     Navigator.of(context).pushAndRemoveUntil(
                       MaterialPageRoute(builder: (context) {
-                        return Root();
+                        return Root(usermap: usermap,);
                       }),
                           (route) => false,
                     );

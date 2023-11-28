@@ -7,11 +7,14 @@ import 'dart:ui' as ui;
 import "package:ffmpeg_kit_flutter/ffmpeg_kit.dart";
 import "package:ffmpeg_kit_flutter/ffmpeg_kit_config.dart";
 import "package:ffmpeg_kit_flutter/return_code.dart";
+import "package:flutter_svg/svg.dart";
+import "package:gap/gap.dart";
 import "package:lottie/lottie.dart";
 import "package:path_provider/path_provider.dart";
 
 import "camera_util.dart";
 import "custom_widgets/page_indicator.dart";
+import "custom_widgets/post_index_indicator.dart";
 import "custom_widgets/verified_icon.dart";
 import "custom_widgets/video_player.dart";
 import "package:camera/camera.dart" as camera;
@@ -36,8 +39,9 @@ import 'custom_widgets/image_decorations.dart';
 import 'custom_widgets/story_widget.dart';
 
 class PostPage extends StatefulWidget {
-  List<String> files;
-  PostPage({super.key, required this.files});
+  var files = <String>[];
+  var usermap = <dynamic,dynamic>{};
+  PostPage({super.key, required this.files, required this.usermap});
 
   @override
   State<PostPage> createState() => _PostPageState();
@@ -59,7 +63,6 @@ class _PostPageState extends State<PostPage> {
   List<Map<dynamic,dynamic>> files = [];
   List<Map<dynamic, dynamic>> user_items = [];
   List<Map<dynamic, dynamic>> users = [];
-  List<String> attachments = [];
   var options_list = <Map<dynamic,dynamic>>[
     {
       "id": "image",
@@ -139,6 +142,7 @@ class _PostPageState extends State<PostPage> {
   );
 
   //booleans
+  bool share_as_reel = false;
   bool is_animating_volume = false;
   bool is_uploading = false;
   bool enable_editing = true;
@@ -159,7 +163,9 @@ class _PostPageState extends State<PostPage> {
   double volume = 0;
   var upload_progress = 0;
   var current_page_index = 0;
-  double image_height = 510;
+  double post_height = 600;
+
+  var overlapping_tile_color = Colors.white;
 
   //Strings
   String name = "";
@@ -168,8 +174,7 @@ class _PostPageState extends State<PostPage> {
   @override
   void initState() {
     // TODO: implement initState
-    initializeUserdata();
-    attachments = widget.files;
+    usermap = widget.usermap;
     caption_controller = TextEditingController();
     location_controller = TextEditingController();
     findSmallestImageHeight(widget.files);
@@ -192,7 +197,7 @@ class _PostPageState extends State<PostPage> {
   }
   SliverGridDelegateWithFixedCrossAxisCount _sliverGrid3Delegate() {
     return const SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: 4,
+      crossAxisCount: 3,
       crossAxisSpacing: 2,
       mainAxisSpacing: 2,
       childAspectRatio: 1,
@@ -200,99 +205,105 @@ class _PostPageState extends State<PostPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    Widget edit_tray(int index) {
-      return Positioned(
-          top: 0,
-          bottom: 0,
-          right: 10,
-          child: Column(
-            children: [
-              Visibility(
-                visible: isImage(widget.files[index]),
-                child:
-                GestureDetector(
-                  onTap: ()=>crop_image(widget.files[index]),
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.background.withOpacity(0.3),
-                        shape: BoxShape.circle
-                    ),
-                    child: Icon(
-                          CupertinoIcons.crop,
-                          size: 23,
-                          color: Colors.white,
-                        ),
-                  ),
-                ),
-              ),
-              SizedBox(
-                height: 10,
-              ),
-              GestureDetector(
-                onTap: (){
-                  final List<String> _p = widget.files;
-                  final List<Map<dynamic,dynamic>> _files = files;
-                  //if there is more than one video
-                  if (_files.length > 1 && _p.length > 1) {
-                    if(_files[index].containsKey("controller")){
-                     files[index]["controller"].dispose();
-                    }
-                    _p.removeAt(index);
-                    _files.removeAt(index);
-                    setState(() {
-                      attachments.removeAt(index);
-                      if(index != files.length-1){
-                        current_page_index = current_page_index;
-                      }
-                      else{
-                        current_page_index = index-1;
-                      }
-
-                    });
-                    }
-                  else {
-                    Navigator.of(context).pop();
-                    }
-                  },
-                child: Container(
-                    width: 40,
-                    height: 40,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.3),
-                        shape: BoxShape.circle
-                    ),
-                    child:
-                    Icon(
-                      CupertinoIcons.delete_simple,
-                      size: 23,
-                      color: Colors.white,
-                    )),
-              ),
-            ],
-          ));
+  Widget build(BuildContext context){
+    bool has_image = false;
+    for(final attachment in files){
+      if(!attachment.containsKey("controller")){
+        has_image = true;
+      }
     }
-    Widget volume_widget(VideoPlayerController controller) => GestureDetector(
-          onTap: () async {
-            toggle_volume(controller);
-            setState(() => ());
+    bool is_large_video = post_height>600;
+    Widget pause_widget(VideoPlayerController controller) => Opacity(
+      opacity: controller.value.isPlaying? 0:1,
+      child: HeartAnimation(
+        scale_multiplier: 1.3,
+        duration: const Duration(milliseconds: 500),
+        is_animating: is_animating_volume,
+        onEnd:()=> setState(() {is_animating_volume = false;}),
+        child: GestureDetector(
+          onTap: () {
+           toggle_play(controller);
           },
           child: Container(
-              padding: EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.7), shape: BoxShape.circle),
-              child: Icon(
-                volume == 0
-                    ? CupertinoIcons.volume_off
-                    : CupertinoIcons.volume_up,
+              padding: EdgeInsets.all(24),
+              decoration: BoxDecoration(color: Colors.black.withOpacity(0.7), shape: BoxShape.circle),
+              child: SvgPicture.asset(
+                "images/svg/play_filled.svg",
+                alignment: Alignment.center,
                 color: Colors.white,
-                size: 17,
+                width: 27,
+                height: 27,
+                fit: BoxFit.cover,
+
               )),
-        );
+        ),
+      ),
+    );
+    Widget header_widget(){
+      return Container(
+        width: MediaQuery.of(context).size.width,
+        padding: EdgeInsets.symmetric(vertical: 12, horizontal: 30),
+        alignment: Alignment.center,
+        child: Row(
+          mainAxisSize: MainAxisSize.max,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            StoryWidget(
+              margin: EdgeInsets.zero,
+              boxDec: usermap.containsKey("profile") ? customImageDec(usermap["profile"].toString()) : defaultImageDec(),
+              size: 33,
+              first_spacing: 0,
+              second_spacing: 0,
+            ),
+            Gap(15),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                Row(
+                  children: [
+                    Text(
+                      usermap["nickname"].toString(),
+                      style: GoogleFonts.varelaRound(
+                          fontSize: 14,
+                          color: is_large_video?overlapping_tile_color:Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(
+                      width: 5,
+                    ),
+                    Visibility(
+                        visible: usermap!["verified"] == true,
+                        child: VerifiedIcon(size: 16,)
+                    ),
+                  ],
+                ),
+                Gap(location_controller.text.trim().length!=0?4:0),
+                location_controller.text.trim().length!=0?Row(children: [
+                  Icon(
+                    CupertinoIcons.location_solid,
+                    size: 13,
+                    color: is_large_video?overlapping_tile_color:Theme.of(context).colorScheme.primary,
+                  ),
+                  SizedBox(width: 5,),
+                  Text(location_controller.text, style: GoogleFonts.varelaRound(color: is_large_video?overlapping_tile_color:Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w400, fontSize: 10),)
+                ],):Gap(0)
+              ],),
+            ),
+            IconButton(
+              onPressed: ()=>show_tools_bottom_sheet(file_index: current_page_index),
+              icon: Icon(
+                CupertinoIcons.ellipsis_vertical,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              iconSize: 20,
+
+            )
+          ],
+        ),
+      );
+    }
     String caption = "";
     List<String> parts = [];
     List<TextSpan> textSpans = [];
@@ -356,8 +367,7 @@ class _PostPageState extends State<PostPage> {
                     Expanded(child: Container()),
                     IconButton(
                       onPressed: () async {
-                        List<String> _posts =
-                        await uploadFilesAndGetUrls(attachments);
+                        List<String> _posts = await uploadFilesAndGetUrls(files);
                         setState(() {
                           posts = _posts;
                         });
@@ -372,9 +382,7 @@ class _PostPageState extends State<PostPage> {
                   ],
                 ),
               ),
-              const SizedBox(
-                height: 40,
-              ),
+              Gap(40),
               AnimatedContainer(duration: const Duration(milliseconds: 300), curve: is_uploading?Curves.easeIn: Curves.easeOut, height: is_uploading? 80:0,
                 child: Stack(
                   alignment: Alignment.center,
@@ -388,247 +396,180 @@ class _PostPageState extends State<PostPage> {
                   ],
                 ),
               ),
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-                leading: StoryWidget(
-                  boxDec: usermap.containsKey("profile")
-                      ? customImageDec(usermap["profile"].toString())
-                      : defaultImageDec(),
-                  size: 33,
-                  first_spacing: 0,
-                  second_spacing: 0,
-                ),
-                title: Row(
-                  children: [
-                    Text(
-                      usermap["nickname"].toString(),
-                      style: GoogleFonts.varelaRound(
-                          fontSize: 13.5,
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(
-                      width: 5,
-                    ),
-                    Visibility(
-                        visible: usermap!["verified"] == true,
-                        child: VerifiedIcon()
-                    ),
-                    Expanded(child: Container()),
-                  ],
-                ),
-                subtitle:  location_controller.text.trim().length!=0?Row(children: [
-                  Icon(
-                    CupertinoIcons.location_solid,
-                    size: 15,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  SizedBox(width: 5,),
-                  Text(location_controller.text, style: GoogleFonts.varelaRound(color: Theme.of(context).colorScheme.primary, fontSize: 10),)
-                ],):null,
-              ),
-              Stack(
-                children: [
-                  VisibilityDetector(
-                    key: Key("post-key1111"),
-                    onVisibilityChanged: (info){
-                      final bool isVisible = info.visibleFraction>0.5;
-                      if(isVisible){
-                        //if the first attachment is a video:
-                        //we play the current controller that is being viewed
-                        final Map<dynamic,dynamic> file = files[current_page_index];
-                        if(!isImage(file["attachment"].toString()) && file.containsKey("controller")){
-                          file["controller"].play();
-                        }
+              Visibility(
+                visible: !is_large_video,
+                  child: header_widget()),
+              VisibilityDetector(
+                key: Key("post-key1111"),
+                onVisibilityChanged: (info){
+                  final bool isVisible = info.visibleFraction>0.5;
+                  if(isVisible){
+                    //if the first attachment is a video:
+                    //we play the current controller that is being viewed
+                    final Map<dynamic,dynamic> file = files[current_page_index];
+                    if(!isImage(file["attachment"].toString()) && file.containsKey("controller")){
+                      if (file["controller"].value.isPlaying) {
+                        file["controller"].play();
                       }
-                      else{
-                        //we pause all controllers
-                        for(var file in files){
-                          if(file.containsKey("controller")){
-                            file["controller"].pause();
-                          }
-                        }
+                    }
+                  }
+                  else{
+                    //we pause all controllers
+                    for(var file in files){
+                      if(file.containsKey("controller")){
+                        file["controller"].pause();
                       }
-                    },
-                    child: Container(
-                      height: image_height,
-                      child: PageView.builder(
-                          itemCount: files.length,
-                          scrollDirection: Axis.horizontal,
-                          onPageChanged: (value) {
-                            setState(() {
-                              current_page_index = value;
-                            });
-                            //we pause all controllers
-                            for(final file in files){
-                              if(file.containsKey("controller")){
-                                file["controller"].pause();
+                    }
+                  }
+                },
+                child: Container(
+                  height: post_height,
+                  width: double.maxFinite,
+                  margin: EdgeInsets.symmetric(horizontal: 15),
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(20)),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: PageView.builder(
+                            itemCount: files.length,
+                            scrollDirection: Axis.horizontal,
+                            onPageChanged: (value) {
+                              setState(() {
+                                current_page_index = value;
+                              });
+                              //we pause all controllers
+                              for(final file in files){
+                                if(file.containsKey("controller")){
+                                  file["controller"].pause();
+                                }
                               }
-                            }
-                            if(files[value].containsKey("controller")){
-                              files[value]["controller"].play();
-                              log("played video");
-                            }
-                          },
-                          itemBuilder: (context, index) {
-                            final Map<dynamic,dynamic> file = files[index];
-                            if (!file.containsKey("controller")) {
-                              return FittedBox(
+                              if(files[value].containsKey("controller")){
+                                files[value]["controller"].play();
+                                log("played video");
+                              }
+                            },
+                            itemBuilder: (context, index) {
+                              final Map<dynamic,dynamic> file = files[index];
+                              return (!file.containsKey("controller")?
+                              FittedBox(
                                 fit: BoxFit.cover,
                                 child: Stack(
                                   children: [
                                     Image.file(
                                       io.File(file["attachment"].toString()),
-                                      width: MediaQuery.of(context).size.width,
-                                      height: image_height,
+                                      width: MediaQuery.of(context).size.width-30,
+                                      height: post_height,
                                       fit: BoxFit.cover,
                                     ),
-                                    edit_tray(index),
                                   ],
                                 ),
-                              );
-                            }
-                            else {
-                              return LayoutBuilder(
+                              ):
+                              LayoutBuilder(
                                 builder: (context, constraints) {
-                                 log("video file is:" + path.basename(file["attachment"].toString()));
+                                  log("video file is:" + path.basename(file["attachment"].toString()));
                                   final VideoPlayerController controller = file["controller"];
                                   double screenWidth = constraints.maxWidth;
                                   double screenHeight = constraints.maxHeight;
                                   double videoWidth = controller.value.size.width;
                                   double videoHeight = controller.value.size.height;
-
-                                  if (videoWidth <= screenWidth) {
-                                    videoHeight = videoHeight * screenWidth / videoWidth;
-                                    videoWidth = screenWidth;
+                                  //The calculated width of video in respect to the screen width
+                                  double calculated_width = (videoWidth / videoHeight) * screenHeight;
+                                  //To check if video width respect to the height is greater than screen width
+                                  if (calculated_width >= screenWidth) {
+                                    calculated_width = screenWidth;
+                                    //calculating the video height based on the video above
+                                    videoHeight = (calculated_width / videoWidth) * videoHeight;
                                   }
-                                  if (videoHeight > screenHeight) {
-                                    videoWidth = videoWidth * screenHeight / videoHeight;
-                                    videoHeight = screenHeight;
-                                  }
+                                  double vertical_margin = (screenHeight - videoHeight) / 2;
+                                  // if (videoHeight > screenHeight) {
+                                  //   videoWidth = videoWidth * screenHeight / videoHeight;
+                                  //   videoHeight = screenHeight;
+                                  // }
                                   return GestureDetector(
-                                    onTap: ()=>toggle_volume(controller),
+                                    onTap: ()=>toggle_play(controller),
                                     child: Container(
-                                      alignment: Alignment.center,
-                                      child: Stack(
-                                        alignment: Alignment.center,
-                                        children: [
-                                          SizedBox(
-                                            width: MediaQuery.of(context).size.width,
-                                            height: double.maxFinite,
-                                            child: AspectRatio(
-                                              aspectRatio: controller.value.aspectRatio,
-                                              child: VideoWidget(
-                                                controller: controller,
-                                              ),
-                                            ),
-                                          ),
-                                          BackdropFilter(filter: ui.ImageFilter.blur(sigmaY: 20, sigmaX: 20),
-                                            child: Container(
-                                              width: double.maxFinite,
-                                              height: double.maxFinite,
-                                              color: Colors.white.withOpacity(0.0),
-                                            ),),
-                                          Positioned(
-                                            left: (screenWidth - videoWidth) / 2,
-                                            top: (screenHeight - videoHeight) / 2,
-                                            child: SizedBox(
-                                              width: videoWidth,
-                                              height: videoHeight,
-                                              child: AspectRatio(
-                                                aspectRatio: controller.value.aspectRatio,
-                                                child: VideoWidget(
-                                                  controller: controller,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          edit_tray(index),
-                                          Positioned(
-                                              bottom: 10,
-                                              right: 10,
-                                              child: volume_widget(
-                                                  controller)),
-                                          SizedBox(width: 50, height: 50, child: Opacity(
-                                            opacity: is_animating_volume ? 1 : 0,
-                                            child: HeartAnimation(
-                                                duration: const Duration(milliseconds: 700),
-                                                is_animating: is_animating_volume,
-                                                onEnd: () {
-                                                  setState(() {
-                                                    is_animating_volume = false;
-                                                  });
-                                                },
-                                                child: Container(
-                                                  width: 55,
-                                                  height: 55,
-                                                  decoration: BoxDecoration(
-                                                      shape: BoxShape.circle,
-                                                      color: Colors.black.withOpacity(0.5)),
-                                                  alignment: Alignment.center,
-                                                  child: Icon(
-                                                    controller.value.volume == 0
-                                                        ? CupertinoIcons.volume_off
-                                                        : CupertinoIcons.volume_up,
-                                                    size: 16,
-                                                    color: Colors.white.withOpacity(0.8),
-                                                  ),
-                                                )),
-                                          )),
-                                        ],
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: ((screenWidth - calculated_width) / 2)/2,
+                                        vertical: (vertical_margin > screenHeight * 0.2
+                                            ? vertical_margin
+                                            : 0)/2,),
+                                      color: Colors.black,
+                                      width: constraints.maxWidth,
+                                      height: constraints.maxHeight,
+                                      child: SizedBox(
+                                        width: calculated_width,
+                                        height: videoHeight,
+                                        child: VideoWidget(
+                                          controller: controller,
+                                        ),
                                       ),
                                     ),
                                   );
                                 },
-                              );
-                            }
-                          }),
-                    ),
+                              ));
+                            }),
+                      ),
+                      Visibility(
+                          visible: is_large_video || files.length>1 || files[current_page_index].containsKey("controller"),
+                          child: Positioned(
+                              top: 0,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                      colors: [
+                                        Colors.black.withOpacity(0.7),
+                                        Colors.black.withOpacity(0.3),
+                                        Colors.transparent
+                                      ],
+                                      begin: Alignment.topCenter,
+                                      end:  Alignment.bottomCenter,
+                                    tileMode: TileMode.mirror,
+                                  )
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Visibility(
+                                        visible: files.length>1 || files[current_page_index].containsKey("controller"),
+                                        child: Container(
+                                          width: MediaQuery.of(context).size.width,
+                                          padding: EdgeInsets.only(left: 30, right: 30, top: 10),
+                                          child: Row(
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            children: [
+                                              ...List.generate(
+                                                  files.length,
+                                                      (index) => PostIndexIndicator(progress: index==current_page_index? files[current_page_index]["progress"] ?? 1:current_page_index>index? 1:0,))
+
+                                            ],
+                                          ),
+                                        )),
+                                    Visibility(
+                                      visible: is_large_video,
+                                      child: Column(
+                                        children: [
+                                          header_widget(),
+                                          Gap(10),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ))),
+                      files.length<=current_page_index?Gap(0):(files[current_page_index].containsKey("controller")? pause_widget(files[current_page_index]["controller"]):Gap(0))
+
+                    ],
                   ),
-                  Visibility(
-                    visible: widget.files.length>1,
-                    child: Positioned(
-                        top:20,
-                        left:20,
-                        child: Container(
-                            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(color: Colors.black.withOpacity(0.7), shape: BoxShape.circle),
-                            child: Text("${current_page_index+1}/${widget.files.length}", style: GoogleFonts.varelaRound(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 10),))),
-                  ),
-                  Positioned(
-                      right: 0,
-                      left: 0,
-                      bottom: 0,
-                      child: Container(
-                        width: double.maxFinite,
-                        padding: EdgeInsets.all(10),
-                        color: Colors.black12.withOpacity(0.01),
-                        child: Visibility(
-                          visible: widget.files.length != 1,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              ...List.generate(
-                                  widget.files.length,
-                                      (index) => PageIndicator(
-                                      active: current_page_index == index
-                                          ? true
-                                          : false))
-                            ],
-                          ),
-                        ),
-                      ))
-                ],
+                ),
               ),
               Container(
                 padding: EdgeInsets.symmetric(horizontal: 15, vertical: is_mentioning ? 0 : 15),
                 child: Column(
                   children: [
-                    const SizedBox(
-                      height: 2,
-                    ),
-                    const SizedBox(
-                      height: 5,
+                    Gap(
+                      7,
                     ),
                     GestureDetector(
                         onTap: () =>
@@ -869,9 +810,59 @@ class _PostPageState extends State<PostPage> {
                 ],),
               ),
               Visibility(
+                visible: files.length ==1 && !isImage(files[0]["attachment"].toString()),
+                child: GestureDetector(
+                  onTap: () => setState(()=>share_as_reel = !share_as_reel),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: MediaQuery.of(context).size.width,
+                        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.max,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          mainAxisAlignment: MainAxisAlignment.start,
+                          children: [
+                            Icon(
+                              CupertinoIcons.play_arrow,
+                              size: 25,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            Gap(20),
+                            Expanded(
+                              child: Text(
+                                "Share as Reel",
+                                style: GoogleFonts.varelaRound(
+                                    fontSize: 17,
+                                    color: Theme.of(context).colorScheme.primary,
+                                    fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 50,
+                              height: 20,
+                              child: Switch(
+                                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                value: share_as_reel,
+                                onChanged: (value) => setState(()=>share_as_reel = value),
+                                activeColor: Colors.blue,
+                                inactiveThumbColor: Theme.of(context).colorScheme.primary,
+                                inactiveTrackColor: Theme.of(context).colorScheme.secondary,
+                              ),
+                            )
+                          ],
+                        ),
+                      ),
+                      Divider(color: Theme.of(context).colorScheme.tertiary,)
+                    ],
+                  ),
+                ),
+              ),
+              Visibility(
                 visible: !is_mentioning,
                 child: ListView.separated(
                     shrinkWrap: true,
+                    padding: const EdgeInsets.all(0),
                     physics: NeverScrollableScrollPhysics(),
                     itemBuilder: (context, index) {
                       return GestureDetector(
@@ -898,9 +889,7 @@ class _PostPageState extends State<PostPage> {
                                 size: 25,
                                 color: Theme.of(context).colorScheme.primary,
                               ),
-                              SizedBox(
-                                width: 20,
-                              ),
+                              Gap(20),
                               Expanded(child: Text(
                                 options_list[index]["name"],
                                 style: GoogleFonts.varelaRound(
@@ -928,13 +917,28 @@ class _PostPageState extends State<PostPage> {
   }
 
   //voids and methods
+  void delete_file({required int page_index}){
+    if(files[page_index].containsKey("controller")){
+      files[page_index]["controller"].dispose();
+    }
+    setState(() {
+      if(page_index == files.length-1){
+        current_page_index = page_index-1;
+      }
+    });
+    files.removeAt(page_index);
+    setState(() {});
+    if(files.length<1){
+      Navigator.of(context).pop();
+    }
+  }
   void show_media_bottom_sheet(String header, bool type_image) {
     showModalBottomSheet(
         context: context,
         enableDrag: true,
         isDismissible: true,
         isScrollControlled: true,
-        backgroundColor: Theme.of(context).colorScheme.tertiary,
+        backgroundColor: Theme.of(context).colorScheme.brightness ==Brightness.light?Theme.of(context).colorScheme.tertiary:Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
         builder: (context) => SingleChildScrollView(
             scrollDirection: Axis.vertical,
@@ -978,15 +982,59 @@ class _PostPageState extends State<PostPage> {
                     }
                     List<camera.XFile> media_files = await Navigator.push(context, MaterialPageRoute(builder: (context) => CameraUtils(can_record_video: !type_image)));
                     if(media_files != null && media_files.isNotEmpty){
-                      List<String> new_files = [];
                       for(final xfile in media_files){
-                        new_files.add(xfile.path);
+                        var camera_file = xfile.path;
+                        var file = <dynamic,dynamic>{};
+                        file["attachment"] = camera_file;
+                        if(!isImage(camera_file)){
+                          //we create a temporary file.
+                          //If the temporary file has not been created, we compress the video
+                          //as the temporary file and assigning ONLY to the list to be uploaded created
+                          io.Directory temp = await getTemporaryDirectory();
+                          String output_path = "${temp.path  + "${path.basenameWithoutExtension(camera_file)}.mp4"}";
+                          if(!(await io.File(output_path).exists())){
+                            ReturnCode? result_code;
+                            await  FFmpegKit.executeAsync('-i $camera_file -vf "scale=1138:640" -b:v 1500K -crf 18 $output_path',(session)async{
+                              result_code = await session.getReturnCode();
+                              if(ReturnCode.isSuccess(result_code)){
+                                file["attachment"] = output_path;
+                                log("updated compressed video path in list of files to be uploaded");
+                                log("compressed to path $output_path");
+                              }
+                            });
+                          }
+                          else{
+                            file["attachment"]=output_path;
+                          }
+
+                          //then we create a video controller from the compressed video,
+                          //and add it to the Map of files
+                          VideoPlayerController controller =
+                          VideoPlayerController.file(io.File(camera_file), videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
+                          controller.initialize().then((_) {
+                            setState(() {});
+                          });
+                          controller.setLooping(true);
+                          controller.addListener(() {
+                            if (controller.value.isInitialized) {
+                              setState(() {
+                                file["progress"] = ((controller.value.position.inSeconds.toDouble()/controller.value.duration.inSeconds.toDouble())).toDouble();
+                              });
+                            }
+                          });
+
+                          controller.setVolume(volume);
+                          file["controller"] = controller;
+                        }
+                        setState(() {
+                          files.add(file);
+                        });
                       }
-                      setState(() {
-                        widget.files = [ ...widget.files,...new_files];
-                        attachments = [...attachments, ...new_files];
-                        initialize_attachments();
-                      });
+                      // setState(() {
+                      //   widget.files = [ ...widget.files,...new_files];
+                      //   attachments = [...attachments, ...new_files];
+                      //   initialize_attachments();
+                      // });
                     }
                   },
                   child: Row(
@@ -1026,8 +1074,6 @@ class _PostPageState extends State<PostPage> {
                         file["controller"].pause();
                       }
                     }
-
-
                     ImagePickerPlus picker = ImagePickerPlus(context);
                     SelectedImagesDetails? details;
                     if(type_image){
@@ -1054,13 +1100,53 @@ class _PostPageState extends State<PostPage> {
                     if(details !=null){
                       List<String> new_files = [];
                       for(final detail in details.selectedFiles){
-                        new_files.add(detail.selectedFile.path);
+                        var gallery_file = detail.selectedFile.path;
+                        var file = <dynamic,dynamic>{};
+                        file["attachment"] = gallery_file;
+                        if(!isImage(gallery_file)){
+                          //we create a temporary file.
+                          //If the temporary file has not been created, we compress the video
+                          //as the temporary file and assigning ONLY to the list to be uploaded created
+                          io.Directory temp = await getTemporaryDirectory();
+                          String output_path = "${temp.path  + "${path.basenameWithoutExtension(gallery_file)}.mp4"}";
+                          if(!(await io.File(output_path).exists())){
+                            ReturnCode? result_code;
+                            await  FFmpegKit.executeAsync('-i $gallery_file -vf "scale=1138:640" -b:v 1500K -crf 18 $output_path',(session)async{
+                              result_code = await session.getReturnCode();
+                              if(ReturnCode.isSuccess(result_code)){
+                                file["attachment"] = output_path;
+                                log("updated compressed video path in list of files to be uploaded");
+                                log("compressed to path $output_path");
+                              }
+                            });
+                          }
+                          else{
+                            file["attachment"]=output_path;
+                          }
+
+                          //then we create a video controller from the compressed video,
+                          //and add it to the Map of files
+                          VideoPlayerController controller =
+                          VideoPlayerController.file(io.File(gallery_file), videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
+                          controller.initialize().then((_) {
+                            setState(() {});
+                          });
+                          controller.setLooping(true);
+                          controller.addListener(() {
+                            if (controller.value.isInitialized) {
+                              setState(() {
+                                file["progress"] = ((controller.value.position.inSeconds.toDouble()/controller.value.duration.inSeconds.toDouble())).toDouble();
+                              });
+                            }
+                          });
+
+                          controller.setVolume(volume);
+                          file["controller"] = controller;
+                        }
+                        setState(() {
+                          files.add(file);
+                        });
                       }
-                      setState(() {
-                        widget.files = [...widget.files, ...new_files];
-                        attachments = [...attachments, ...new_files];
-                        initialize_attachments();
-                      });
                     }
 
                   },
@@ -1086,7 +1172,107 @@ class _PostPageState extends State<PostPage> {
                   ),
                 ),
                 SizedBox(height: 40,)
-
+              ],
+            )));
+  }
+  void show_tools_bottom_sheet({required int file_index}) {
+    showModalBottomSheet(
+        context: context,
+        enableDrag: true,
+        isDismissible: true,
+        isScrollControlled: true,
+        backgroundColor: Theme.of(context).colorScheme.brightness==Brightness.light?Theme.of(context).colorScheme.tertiary:Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+        builder: (context) => SingleChildScrollView(
+            scrollDirection: Axis.vertical,
+            padding:EdgeInsets.symmetric(horizontal: 15),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Align(
+                  alignment: Alignment.center,
+                  child: Container(
+                    margin: EdgeInsets.only(top: 20, bottom: 20),
+                    width: 85,
+                    height: 05,
+                    decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.secondary,
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+                Text(
+                  "Actions",
+                  style: GoogleFonts.varelaRound(
+                      color: Theme.of(context).colorScheme.primary,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700),
+                ),
+                Gap(13),
+                Divider(),
+                Gap(7),
+                Visibility(
+                  visible: isImage(files[file_index]["attachment"].toString()),
+                  child: Column(
+                    children: [
+                      GestureDetector(
+                        onTap: ()async{
+                         crop_image(files[file_index]["attachment"].toString());
+                         Navigator.pop(context);
+                        },
+                        child: Row(
+                          mainAxisSize: MainAxisSize.max,
+                          children: [
+                            Icon(
+                              CupertinoIcons.crop,
+                              size: 25,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            SizedBox(
+                              width: 20,
+                            ),
+                            Text(
+                              "Crop Image",
+                              style: GoogleFonts.varelaRound(
+                                  fontSize: 17,
+                                  color: Theme.of(context).colorScheme.primary,
+                                  fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Gap(7),
+                      Divider(),
+                      Gap(7),
+                    ],
+                  ),
+                ),
+                GestureDetector(
+                  onTap: ()async{
+                    Navigator.pop(context);
+                    delete_file(page_index: file_index);
+                  },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.max,
+                    children: [
+                      Icon(
+                        CupertinoIcons.delete,
+                        size: 25,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      SizedBox(
+                        width: 20,
+                      ),
+                      Text(
+                        "Delete",
+                        style: GoogleFonts.varelaRound(
+                            fontSize: 17,
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+                Gap(40)
               ],
             )));
   }
@@ -1147,6 +1333,8 @@ class _PostPageState extends State<PostPage> {
               ],
             )));
   }
+
+
   Future<void> crop_image(String file_path) async {
     CroppedFile? croppedFile = await ImageCropper().cropImage(
         sourcePath: file_path,
@@ -1160,29 +1348,20 @@ class _PostPageState extends State<PostPage> {
         maxHeight: 400);
     if (croppedFile != null) {
       String cropped_file_path = croppedFile.path;
-      List<String> _p = widget.files;
-      _p[_p.indexOf(file_path)] = cropped_file_path;
-      setState(() {
-        widget.files = _p;
-        files.elementAt(_p.indexOf(file_path))["attachment"] = cropped_file_path;
-      });
+      for(final file in files){
+        if(file["attachment"]==file_path){
+          setState(() {
+            file["attachment"] = cropped_file_path;
+          });
+        }
+      }
     }
   }
-  Future<List<String>> uploadFilesAndGetUrls(List<String> paths) async {
-    SnackBar snackBar = SnackBar(
-      behavior: SnackBarBehavior.floating,
-      elevation: 0,
-      content: Text(
-        "Uploading posts....",
-        style: GoogleFonts.varelaRound(
-            fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
-      ),
-      margin: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      duration: Duration(seconds: 2),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      backgroundColor: Colors.blue,
-    );
-    ScaffoldMessenger.of(context).showSnackBar(snackBar);
+  Future<List<String>> uploadFilesAndGetUrls(List<Map<dynamic,dynamic>> files) async {
+    var paths = <String>[];
+    for(final file in files){
+      paths.add(file["attachment"].toString());
+    }
 
     var _upload_progress = 0;
     final total_files = paths.length;
@@ -1193,21 +1372,24 @@ class _PostPageState extends State<PostPage> {
     List<String> downloadUrls = [];
     for (String sourcefile in paths) {
       String extension =
-      isImage(widget.files[paths.indexOf(sourcefile)]) ? ".IMG" : ".mp4";
+      isImage(paths[paths.indexOf(sourcefile)]) ? ".IMG" : ".mp4";
       DateTime dateTime = DateTime.now();
       Reference ref = FirebaseStorage.instance
           .ref()
           .child("handles")
           .child("posts")
           .child(usermap["uid"].toString())
-          .child(extension==".IMG"? "IMG-":"VID-" + dateTime.month.toString()+ dateTime.minute.toString() + dateTime.second.toString()+ extension);
+          .child("${extension==".IMG"? "IMG-":"VID-"}" + dateTime.month.toString()+ dateTime.minute.toString() + dateTime.second.toString()+ extension);
       UploadTask task = ref.putFile(io.File(sourcefile));
       task.snapshotEvents.listen((snapshot) {
         var progress_bytes = (snapshot.bytesTransferred/snapshot.totalBytes) * 100;
-        _upload_progress  += progress_bytes.toInt();
+        _upload_progress = progress_bytes.toInt();
 
+        var prev_percents = paths.indexOf(sourcefile) *100;
+        var next_percents = (paths.length - (paths.indexOf(sourcefile)+1)) * 100;
+        var current_percents = prev_percents + _upload_progress + next_percents;
         setState(() {
-          upload_progress = _upload_progress~/total_files;
+          upload_progress = current_percents ~/ paths.length;
           if(upload_progress == 100){
             is_uploading = false;
           }
@@ -1219,7 +1401,6 @@ class _PostPageState extends State<PostPage> {
         downloadUrls.add(url);
       }
     }
-    ScaffoldMessenger.of(context).clearSnackBars();
     return downloadUrls;
   }
   Future<void> initializeUserdata() async {
@@ -1246,30 +1427,10 @@ class _PostPageState extends State<PostPage> {
       });
     });
   }
-  Future<String> compressed_video(String uri,String name) async{
-    String compressed_path = uri;
-    ReturnCode? result_code;
-    FFmpegKit.executeAsync('-i $uri -vf "scale=640-1" -b:v 1M $name',(session)async{
-      result_code = await session.getReturnCode();
-      log("compress success: ${ReturnCode.isSuccess(result_code)}");
-      log("compressed to path $name");
-      compressed_path = name;
-    });
-    if(ReturnCode.isSuccess(result_code)){
-      log("compressed to path $compressed_path");
-      return compressed_path;
-    }
-    else{
-      log("==============");
-      log("Error occurred when compressing video");
-      return compressed_path;
-    }
-
-  }
 
   Future<void> initialize_attachments()async{
     final SharedPreferences user_store = await SharedPreferences.getInstance();
-    volume = (await user_store.getDouble("volume"))!;
+    volume = 1;
 
     //First we dispose all video controllers
     if(files.isNotEmpty){
@@ -1281,8 +1442,7 @@ class _PostPageState extends State<PostPage> {
       }
     }
 
-    //Second we create duplicate arrays for all objects we're changing
-    final List<String> _attachments = attachments;
+    final List<String> _attachments = widget.files;
     List<Map<dynamic,dynamic>> _files = [];
 
     //we call a loop to sort and add all files in widget.files[];
@@ -1297,65 +1457,68 @@ class _PostPageState extends State<PostPage> {
         String output_path = "${temp.path  + "${path.basenameWithoutExtension(_attachment)}.mp4"}";
         if(!(await io.File(output_path).exists())){
           ReturnCode? result_code;
-          await  FFmpegKit.executeAsync('-i $_attachment -vf "scale=640:-1" -b:v 1M $output_path',(session)async{
+          await  FFmpegKit.executeAsync('-i $_attachment -vf "scale=1138:640" -b:v 1500K -crf 18 $output_path',(session)async{
             result_code = await session.getReturnCode();
             if(ReturnCode.isSuccess(result_code)){
-              setState(() {
-                attachments[_attachments.indexOf(_attachment)] = output_path;
-                log("updated compressed video path in list of files to be uploaded");
-                log("compressed to path $output_path");
-              });
-
+              _file["attachment"] = output_path;
+              log("updated compressed video path in list of files to be uploaded");
+              log("compressed to path $output_path");
             }
-
           });
         }
+        else{
+          _file["attachment"]=output_path;
+        }
 
-        //then we create a video controller from the original file,
+        //then we create a video controller from the compressed video,
         //and add it to the Map of files
-        VideoPlayerController controller =
-        VideoPlayerController.file(io.File(_attachment));
+        VideoPlayerController controller = VideoPlayerController.file(io.File(_attachment), videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
         controller.initialize().then((_) {
           double screenWidth = MediaQuery.of(context).size.width;
-          double screenHeight = 600;
+          double screenHeight = 800;
           double videoWidth = controller.value.size.width;
           double videoHeight = controller.value.size.height;
-
-          if (videoWidth <= screenWidth) {
-            videoHeight = videoHeight * screenWidth / videoWidth;
-            videoWidth = screenWidth;
+          //The calculated width of video in respect to the screen width
+          double calculated_width = (videoWidth / videoHeight) * screenHeight;
+          //To check if video width respect to the screen height is greater than screen width
+          if (calculated_width >= screenWidth) {
+            calculated_width = screenWidth;
+            //calculating the video height based on the video above
+            videoHeight = (calculated_width / videoWidth) * videoHeight;
           }
-          if (videoHeight > screenHeight) {
-            videoWidth = videoWidth * screenHeight / videoHeight;
-            videoHeight = screenHeight;
-          }
-
-          if(widget.files.length == 1){
+          double vertical_margin = (screenHeight - videoHeight) / 2;
+          // if (videoHeight > screenHeight) {
+          //   videoWidth = videoWidth * screenHeight / videoHeight;
+          //   videoHeight = screenHeight;
+          // }
+          if(widget.files[0] == _attachment){
             setState(() {
-              image_height = videoHeight;
+              post_height = videoHeight;
             });
           }
           setState(() {});
         });
         controller.setLooping(true);
-        controller.addListener(() {});
+        controller.addListener(() {
+          if (controller.value.isInitialized) {
+            setState(() {
+              _file["progress"] = ((controller.value.position.inSeconds.toDouble()/controller.value.duration.inSeconds.toDouble())).toDouble();
+            });
+          }
+        });
         controller.setVolume(volume);
-
         _file["controller"] = controller;
       }
-
       _files.add(_file);
     }
-
-    //then we assign to the original object
     setState(() {
       files = _files;
     });
   }
   Future<void> clear_all_cached_compress_videos()async{
-    for(final _attachment in widget.files){
+    for(final file in files){
       io.Directory temp = await getTemporaryDirectory();
-      String output_path = "${temp.path  + "${path.basenameWithoutExtension(_attachment)}.mp4"}";
+      String output_path = "${temp.path  + "${path.basenameWithoutExtension(file["attachment"])}.mp4"}";
       io.File cached_video = io.File(output_path);
 
       if(await cached_video.exists()){
@@ -1364,32 +1527,25 @@ class _PostPageState extends State<PostPage> {
       }
     };
   }
-  Future<String?> getVideoThumbnail(String video_file) async {
-    final thumbnail = await VideoThumbnail.thumbnailData(
-        maxWidth: 10,
-        maxHeight: 10,
-        video: video_file,
-        imageFormat: ImageFormat.JPEG,
-        quality: 30);
-    return base64UrlEncode(thumbnail!.toList());
-  }
-  void toggle_volume(VideoPlayerController controller) async {
+
+  void toggle_play(VideoPlayerController controller) async {
     final SharedPreferences user_store = await SharedPreferences.getInstance();
-    if (volume == 0) {
-      volume = 100;
-      controller.setVolume(volume);
-      user_store.setDouble("volume", volume);
+    if (controller.value.isPlaying) {
+      setState(() {
+        is_animating_volume = true;
+        controller.pause();
+      });
     } else {
-      volume = 0;
-      controller.setVolume(volume);
-      user_store.setDouble("volume", volume);
+     setState(() {
+       controller.play();
+     });
     }
     setState(() {
       is_animating_volume = true;
     });
   }
   Future<void> findSmallestImageHeight(List<String> images) async {
-    double smallest_height = 510;
+    double smallest_height = 700;
     if (controllers.length == 0) {
       for (String image_path in images) {
         if (isImage(image_path)) {
@@ -1403,49 +1559,78 @@ class _PostPageState extends State<PostPage> {
           ui.Image decodeImage = await completer.future;
           double image_width = decodeImage.width.toDouble();
           double image_height = decodeImage.height.toDouble();
-          double frame_width = MediaQuery.of(context).size.width;
-          double frame_height = 510.00;
-          double calculated_height = 0;
+          double frame_width = MediaQuery.of(context).size.width - 32;
+          double frame_height = 700.00;
           double image_aspect_ratio = image_width / image_height;
-          log("image width is:$image_width");
-          log("image height is:$image_height");
-          calculated_height = (frame_width / image_aspect_ratio);
-          if (calculated_height > frame_height) {
-            calculated_height = frame_height;
-          }
-          log("calculated height: $calculated_height");
+          double calculated_width = image_aspect_ratio * image_height;
 
-          if (calculated_height < smallest_height && calculated_height >= 150) {
-            smallest_height = calculated_height;
+          if(calculated_width >= frame_width){
+            calculated_width = frame_width;
+            image_height = (calculated_width/image_width) * image_height;
           }
+
+          if(image_height<smallest_height && image_height>=200){
+            smallest_height = image_height;
+          }
+          // calculated_height = (frame_width / image_aspect_ratio);
+          // if (calculated_height > frame_height) {
+          //   calculated_height = frame_height;
+          // }
+          // log("calculated height: $calculated_height");
+          //
+          // if (calculated_height < smallest_height && calculated_height >= 150) {
+          //   smallest_height = calculated_height;
+          // }
         }
       }
+      setState(() {
+        post_height = smallest_height;
+      });
     }
-    log(smallest_height.toString());
-    setState(() {
-      image_height = smallest_height;
-    });
-    log(image_height.toString());
+
+
   }
   void publish() {
+    DatabaseReference reel_ref = FirebaseDatabase.instance.ref("handles/reels");
     DateTime currentTime = DateTime.now();
     post = {
       "name": usermap["nickname"].toString(),
       "settings": json.encode(settings_list),
       "time": currentTime.toString(),
-      "fixed_height": image_height.toDouble(),
+      "fixed_height": post_height.toDouble(),
       "uid": usermap["uid"].toString(),
       "key": posts_ref.push().key,
       "attachments": json.encode(posts),
     };
+    var reel = <dynamic,dynamic>{
+      "name": usermap["nickname"].toString(),
+      "settings": json.encode(settings_list),
+      "time": currentTime.toString(),
+      "uid": usermap["uid"].toString(),
+      "key": posts_ref.push().key,
+      "attachments": posts[0].toString(),
+    };
     if (usermap.containsKey("profile")) {
       post["profile"] = usermap["profile"].toString();
+      reel["profile"] = usermap["profile"].toString();
+
     }
     if (caption_controller.text != "") {
       post["caption"] = caption_controller.text;
+      reel["caption"] = caption_controller.text;
+
     }
     if (location_controller.text != "") {
       post["location"] = location_controller.text;
+      reel["location"] = location_controller.text;
+
+    }
+
+    if(share_as_reel){
+      reel_ref
+          .child(usermap["uid"].toString())
+          .child(reel["key"].toString())
+          .set(reel);
     }
     posts_ref
         .child(usermap["uid"].toString())

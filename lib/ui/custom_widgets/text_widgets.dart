@@ -6,13 +6,14 @@ class inputEditText extends StatefulWidget {
   String text;
   IconData icon;
   bool isPasswordType;
-  bool isEnabled;
+  bool isEnabled, single_line;
   TextEditingController controller;
   inputEditText(
       {super.key,
       required this.text,
       required this.icon,
       required this.isPasswordType,
+        this.single_line = true,
       required this.controller,
       this.isEnabled = true});
   @override
@@ -42,8 +43,11 @@ class inout_state extends State<inputEditText> {
       enableSuggestions: !isPasswordType,
       obscureText: isPasswordType ? (show_password ? false : true) : false,
       autocorrect: !isPasswordType,
+      maxLines: widget.single_line? 1:null,
       cursorColor: Colors.blue,
+      textInputAction: widget.single_line? TextInputAction.done: TextInputAction.newline,
       readOnly: !isEnabled,
+      scrollPhysics: AlwaysScrollableScrollPhysics(),
       style: GoogleFonts.varelaRound(color: Theme.of(context).colorScheme.primary),
       decoration: InputDecoration(
           contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -69,11 +73,12 @@ class inout_state extends State<inputEditText> {
           filled: true,
           fillColor: Theme.of(context).colorScheme.tertiary.withOpacity(0.5),
           floatingLabelBehavior: FloatingLabelBehavior.auto,
+
           border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(30),
               borderSide: BorderSide(color: Colors.blue, width: 2))),
-      keyboardType:
-          isPasswordType ? TextInputType.visiblePassword : TextInputType.text,
+
+      keyboardType: isPasswordType ? TextInputType.visiblePassword : TextInputType.multiline,
     );
   }
 }

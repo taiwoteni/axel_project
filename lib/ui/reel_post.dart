@@ -1,14 +1,20 @@
 import 'dart:convert';
+import 'dart:developer';
 import 'dart:io';
 import 'dart:io' as io;
 
+import 'package:ffmpeg_kit_flutter/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter/return_code.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:gap/gap.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:lottie/lottie.dart';
 import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 
@@ -18,15 +24,15 @@ import 'custom_widgets/video_player.dart';
 
 class ReelPost extends StatefulWidget {
   String video;
-  ReelPost({super.key, required this.video});
+  var usermap = <dynamic,dynamic>{};
+  ReelPost({super.key, required this.video, required this.usermap});
 
   @override
   State<ReelPost> createState() => _ReelPostState();
 }
 
 class _ReelPostState extends State<ReelPost> {
-  DatabaseReference reels_ref =
-      FirebaseDatabase.instance.ref("handles").child("reels");
+  DatabaseReference reels_ref = FirebaseDatabase.instance.ref("handles").child("reels");
   Map<dynamic, dynamic> usermap = {};
   Map<dynamic, dynamic> reel = {};
   late VideoPlayerController controller;
@@ -44,65 +50,46 @@ class _ReelPostState extends State<ReelPost> {
     },
   ];
   String url = "";
+  int upload_progress = 0;
 
-  void initializeUserdata() async {
-    final SharedPreferences user_store = await SharedPreferences.getInstance();
-    String gsonString = user_store.getString("userdata").toString();
-    usermap = json.decode(gsonString);
-    setState(() {
-      usermap = json.decode(gsonString);
-    });
-  }
 
   Future<String> uploadFilesAndGetUrls(String paths) async {
     setState(() {
       is_uploading = true;
     });
-    SnackBar snackBar = SnackBar(
-      behavior: SnackBarBehavior.floating,
-      elevation: 0,
-      content: Text(
-        "Uploading reel....",
-        style: GoogleFonts.varelaRound(
-            fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
-      ),
-      margin: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      duration: Duration(seconds: 2),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      backgroundColor: Colors.black87,
-    );
-    ScaffoldMessenger.of(context).showSnackBar(snackBar);
     String downloadUrl = "";
     String extension = ".mp4";
+    DateTime dateTime = DateTime.now();
+
     Reference ref = FirebaseStorage.instance
         .ref()
         .child("handles")
         .child("reels")
         .child(usermap["uid"].toString())
-        .child(path.basename(path.basenameWithoutExtension(paths)) + extension);
+        .child("VID-" + dateTime.month.toString()+ dateTime.minute.toString() + dateTime.second.toString()+ extension);
     UploadTask task = ref.putFile(io.File(paths));
+    task.snapshotEvents.listen((event) {
+      var _upload_progress = (event.bytesTransferred/event.totalBytes) * 100;
+      setState(() {
+        upload_progress = _upload_progress.toInt();
+        if(_upload_progress == 100){
+          is_uploading = false;
+        }
+      });
+    });
     TaskSnapshot snap = await task.whenComplete(() {});
     if (snap.state == TaskState.success) {
       final String url = await ref.getDownloadURL();
       downloadUrl = url;
     }
-    ScaffoldMessenger.of(context).clearSnackBars();
     return downloadUrl.toString();
   }
 
   @override
   void initState() {
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light.copyWith(
-      statusBarColor: Colors.black,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: Colors.black,
-    ));
+    usermap = widget.usermap;
     caption_controller = new TextEditingController();
-    initializeUserdata();
-    controller = VideoPlayerController.file(File(widget.video));
-    controller.initialize().then((value) => setState(() => null));
-    controller.setLooping(true);
+    compress_video();
     super.initState();
   }
 
@@ -242,18 +229,18 @@ class _ReelPostState extends State<ReelPost> {
       caption = caption_controller.text.toString();
       RegExp mentionRegex = RegExp(r'@(\w+)');
       RegExp hashRegex = RegExp(r'#(\w+)');
-      RegExp linkRegex = RegExp(r'https?:\/\/\S+ ');
+      RegExp linkRegex = RegExp(r'https?:\/\/\S+');
       // Split the caption into parts based on mentions and hashtags:
       parts = caption.split(' ');
       // Create a list of TextSpan widgets with appropriate styles:
       textSpans = parts.map<TextSpan>((part) {
-        if (mentionRegex.hasMatch(part) ||
-            hashRegex.hasMatch(part) ||
-            linkRegex.hasMatch(part)) {
+        if (mentionRegex.hasMatch(' ' +part) ||
+            hashRegex.hasMatch(' ' + part) ||
+            linkRegex.hasMatch(' ' + part)) {
           return TextSpan(
               text: part + ' ',
               style: GoogleFonts.varelaRound(
-                  color: Colors.white.withOpacity(0.7)));
+                  color: Colors.blue));
         } else {
           return TextSpan(
               text: part + ' ',
@@ -316,14 +303,13 @@ class _ReelPostState extends State<ReelPost> {
               left: 0,
               bottom: 0,
               child: Container(
-                constraints: BoxConstraints(
-                    maxWidth: MediaQuery.of(context).size.width * 0.8),
+                width: MediaQuery.of(context).size.width * 0.8,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     ListTile(
-                      contentPadding:
-                          EdgeInsets.symmetric(horizontal: 5, vertical: 0),
+                      contentPadding: EdgeInsets.symmetric(horizontal: 5, vertical: 0),
                       tileColor: Colors.transparent,
                       leading: StoryWidget(
                         boxDec: usermap.containsKey("profile")
@@ -367,9 +353,7 @@ class _ReelPostState extends State<ReelPost> {
                         ],
                       ),
                     ),
-                    SizedBox(
-                      height: 10,
-                    ),
+                    Gap(10),
                     GestureDetector(
                         onTap: () => caption_controller.text != ""
                             ? setState(() => is_expanded = !is_expanded)
@@ -379,31 +363,27 @@ class _ReelPostState extends State<ReelPost> {
                           padding: const EdgeInsets.symmetric(horizontal: 15),
                           child: caption_controller.text == ""
                               ? Text(
-                                  "Add Caption + ",
-                                  style: GoogleFonts.varelaRound(
-                                      fontSize: 13,
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w500),
-                                )
+                            "Add Caption + ",
+                            style: GoogleFonts.varelaRound(
+                                fontSize: 13,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w500),
+                          )
                               : RichText(
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: !is_expanded ? 5 : 10,
-                                  textAlign: TextAlign.start,
-                                  text: TextSpan(
-                                      style: GoogleFonts.varelaRound(
-                                        fontSize: 13,
-                                        color: Colors.white,
-                                      ),
-                                      children: textSpans),
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: !is_expanded ? 5 : 10,
+                            textAlign: TextAlign.start,
+                            text: TextSpan(
+                                style: GoogleFonts.varelaRound(
+                                  fontSize: 13,
+                                  color: Colors.white,
                                 ),
+                                children: textSpans),
+                          ),
                         )),
-                    SizedBox(
-                      height: 20,
-                    ),
+                    Gap(20),
                     Container(
-                        constraints: BoxConstraints(maxWidth: 200),
-                        padding:
-                            EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                         margin: EdgeInsets.symmetric(horizontal: 10),
                         decoration: BoxDecoration(
                             color: Colors.white.withOpacity(0.2),
@@ -416,11 +396,10 @@ class _ReelPostState extends State<ReelPost> {
                             fontSize: 10,
                           ),
                         )),
-                    SizedBox(
-                      height: 20,
-                    ),
+                    Gap(20),
                   ],
                 ),
+
               ),
             ),
             Positioned(
@@ -467,12 +446,53 @@ class _ReelPostState extends State<ReelPost> {
                     ),
                   ),
                 )),
+            AnimatedContainer(duration: const Duration(milliseconds: 300), curve: is_uploading?Curves.easeIn: Curves.easeOut, height: is_uploading? 80:0,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  LottieBuilder.asset("lottie/second_loading.json", fit: BoxFit.contain, repeat: true, width: double.maxFinite, alignment: Alignment.center, height: double.maxFinite),
+                  Text("${upload_progress}%", textAlign: TextAlign.center, style: GoogleFonts.varelaRound(
+                    fontSize: 15,
+                    color: Theme.of(context).colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),)
+                ],
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
+  Future<void> compress_video()async{
+    final String _attachment = widget.video;
+    io.Directory temp = await getTemporaryDirectory();
+    String output_path = "${temp.path  + "${path.basenameWithoutExtension(_attachment)}.mp4"}";
+    if(!(await io.File(output_path).exists())){
+      ReturnCode? result_code;
+      await  FFmpegKit.executeAsync('-i $_attachment -vf "scale=1138:640" -b:v 1500K -crf 18 $output_path',(session)async{
+        result_code = await session.getReturnCode();
+        if(ReturnCode.isSuccess(result_code)){
+          setState(() {
+            widget.video = output_path;
+          });
+          log("updated compressed video path in list of files to be uploaded");
+          log("compressed to path $output_path");
+        }
+      });
+    }
+    else{
+      setState(() {
+        widget.video = output_path;
+      });
+    }
+
+    controller = VideoPlayerController.file(File(_attachment));
+    controller.initialize().then((value) => setState(() => null));
+    controller.setLooping(true);
+    controller.play();
+  }
   void publish() {
     DateTime currentTime = DateTime.now();
     reel = {
@@ -494,21 +514,6 @@ class _ReelPostState extends State<ReelPost> {
         .child(reel["key"].toString())
         .set(reel)
         .whenComplete(() {
-      SnackBar snackBar = SnackBar(
-        behavior: SnackBarBehavior.floating,
-        margin: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        elevation: 0,
-        content: Text(
-          "Shared Reel",
-          style: GoogleFonts.varelaRound(
-              fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
-        ),
-        duration: Duration(seconds: 2),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        backgroundColor: Colors.black87,
-      );
-
-      ScaffoldMessenger.of(context).showSnackBar(snackBar);
       Navigator.of(context).pop();
     });
   }

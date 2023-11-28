@@ -19,7 +19,8 @@ import 'package:video_player/video_player.dart';
 import 'package:axel_project/classes/player.dart';
 
 class CameraPost extends StatefulWidget {
-  CameraPost({super.key});
+  var usermap = <dynamic,dynamic>{};
+  CameraPost({super.key, required this.usermap});
 
   @override
   State<CameraPost> createState() => _CameraPostState();
@@ -90,12 +91,12 @@ class _CameraPostState extends State<CameraPost>
     }
     if (mode == "POST") {
       await Navigator.of(context).push(new MaterialPageRoute(
-        builder: (context) => PostPage(files: files),
+        builder: (context) => PostPage(files: files, usermap: widget.usermap,),
       ));
     }
     if (mode == "REEL") {
       await Navigator.of(context).push(new MaterialPageRoute(
-        builder: (context) => ReelPost(video: files[0]),
+        builder: (context) => ReelPost(video: files[0], usermap: widget.usermap,),
       ));
     }
     setState(() {
@@ -109,12 +110,12 @@ class _CameraPostState extends State<CameraPost>
     }
     if(mode == "POST") {
       await Navigator.of(context).push(new MaterialPageRoute(
-        builder: (context) => PostPage(files: captures),
+        builder: (context) => PostPage(files: captures, usermap: widget.usermap,),
       ));
     }
     if(mode == "REEL") {
       await Navigator.of(context).push(new MaterialPageRoute(
-        builder: (context) => ReelPost(video: captures[0]),
+        builder: (context) => ReelPost(video: captures[0], usermap: widget.usermap,),
       ));
     }
     setState(() {
@@ -239,10 +240,10 @@ class _CameraPostState extends State<CameraPost>
 }
   SliverGridDelegateWithFixedCrossAxisCount _sliverGrid3Delegate() {
     return const SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: 4,
+      crossAxisCount: 3,
       crossAxisSpacing: 2,
       mainAxisSpacing: 2,
-      childAspectRatio: 1,
+      childAspectRatio: 0.75,
     );
   }
   void show_media_bottom_sheet() {

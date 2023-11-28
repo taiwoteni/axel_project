@@ -2,6 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer';
 
+import 'package:axel_project/ui/custom_widgets/heart_animation.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:gap/gap.dart';
+
 import 'custom_widgets/image_decorations.dart';
 import 'custom_widgets/story_widget.dart';
 import 'custom_widgets/verified_icon.dart';
@@ -33,7 +37,7 @@ class _FollowSuggestionsState extends State<FollowSuggestions> {
       for (final snap_child in snap.children) {
         Map<dynamic, dynamic> person =
             snap_child.value as Map<dynamic, dynamic>;
-        if (person["uid"] != usermap["uid"]) {
+        if (person["uid"] != usermap["uid"] && _famous_people.length<=20) {
           _famous_people.add(person);
         }
       }
@@ -70,27 +74,14 @@ class _FollowSuggestionsState extends State<FollowSuggestions> {
     final SharedPreferences user_store = await SharedPreferences.getInstance();
     String gsonString = user_store.getString("userdata").toString();
     usermap = json.decode(gsonString);
-    check_if_following = famous_users_reference.onValue.listen((event) {
+    check_if_following = famous_users_reference.child( usermap["uid"].toString()).child("following").onValue.listen((event) {
       bool _has_just_followed = false;
       DataSnapshot snap = event.snapshot;
-      for (final snap_child in snap.children) {
-        if (snap_child.key == usermap["uid"]) {
-          Map<dynamic, dynamic> _map =
-              (snap_child.value as Map<dynamic, dynamic>);
-          if (_map.containsKey("following")) {
-            Map<dynamic, dynamic> map =
-                _map["following"] as Map<dynamic, dynamic>;
-            map.forEach((key, value) {
-              if (key == usermap["uid"]) {
-                _has_just_followed = true;
-              }
-            });
-          }
-        }
+      if(snap.children.isNotEmpty){
+        _has_just_followed = true;
       }
-      setState(() {
-        has_just_followed = _has_just_followed;
-      });
+      has_just_followed = _has_just_followed;
+      setState(() {});
     });
   }
 
@@ -114,59 +105,53 @@ class _FollowSuggestionsState extends State<FollowSuggestions> {
       body: Container(
         width: MediaQuery.of(context).size.width,
         height: MediaQuery.of(context).size.height,
-        child: Column(
-          children: [
-            Container(
-              width: MediaQuery.of(context).size.width,
-              padding: const EdgeInsets.only(top: 60, left: 9, right: 20),
-              height: 90,
-              alignment: Alignment.bottomCenter,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(child: Container()),
-                  GestureDetector(
-                    onTap: () =>
-                        Navigator.of(context).pushReplacement(MaterialPageRoute(
-                      builder: (context) => Root(),
-                    )),
-                    child: Text(
-                      !has_just_followed ? "SKIP" : "NEXT",
-                      style: GoogleFonts.rozhaOne(
-                          fontSize: 20,
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.w700),
-                    ),
-                  )
-                ],
+        child:  SingleChildScrollView(
+          scrollDirection: Axis.vertical,
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Column(
+            children: [
+              Container(
+                width: MediaQuery.of(context).size.width,
+                padding: const EdgeInsets.only(top: 60, left: 9, right: 20),
+                height: 90,
+                alignment: Alignment.bottomCenter,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(child: Container()),
+                    GestureDetector(
+                      onTap: () =>
+                          Navigator.of(context).pushReplacement(MaterialPageRoute(
+                        builder: (context) => Root(usermap: usermap,),
+                      )),
+                      child: Text(
+                        !has_just_followed ? "SKIP" : "NEXT",
+                        style: GoogleFonts.rozhaOne(
+                            fontSize: 20,
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.w700),
+                      ),
+                    )
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(
-              height: 30,
-            ),
-            HeaderText(
-              text: "Popular users"
-            ),
-            const SizedBox(
-              height: 30,
-            ),
-            Expanded(
-                child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.center,
+              Gap(30),
+              HeaderText(
+                text: "Popular users"
+              ),
+              Gap(30),
+              Wrap(
                 children: [
                   ...List.generate(
                       famous_users.length,
-                      (index) => index<=20?suggestion(
-                            usermap: usermap,
-                            famous_person: famous_users[index],
-                          ):SizedBox())
+                          (index) => index<=20?suggestion(
+                        usermap: usermap,
+                        famous_person: famous_users[index],
+                      ):SizedBox())
                 ],
               ),
-            ))
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -188,22 +173,15 @@ class suggestion extends StatefulWidget {
 class _suggestionState extends State<suggestion> {
   late Map<dynamic, dynamic> famous_person = {};
   Map<dynamic, dynamic> usermap = {};
-  List<String> following = [];
-  Future<void> refresh_following() async {
-    if (usermap.containsKey("following")) {
-      log("has following");
-      Map<dynamic, dynamic> followings =
-          usermap["following"] as Map<dynamic, dynamic>;
-      followings.forEach((key, value) {
-        following.add(key);
-      });
-    }
-  }
+  var following = <String> [];
+  var followers = <String> [];
 
+  bool is_animating = false;
+  late StreamSubscription<DatabaseEvent> followers_event;
 
   @override
   void dispose() {
-
+    followers_event.cancel();
     super.dispose();
   }
 
@@ -213,11 +191,35 @@ class _suggestionState extends State<suggestion> {
     usermap = widget.usermap;
 
     refresh_following();
-
+    fetch_followers();
     super.initState();
   }
 
-
+  Future<void> fetch_followers()async{
+    followers_event = FirebaseDatabase.instance.ref()
+        .child("users")
+        .child(famous_person["uid"].toString())
+        .child("followers").onValue.listen((event) {
+      DataSnapshot snapshot = event.snapshot;
+      var _followers = <String>[];
+      for(final snap in snapshot.children){
+        _followers.add(snap.key.toString());
+      }
+      setState(() {
+        followers = _followers;
+      });
+    });
+  }
+  Future<void> refresh_following() async {
+    if (usermap.containsKey("following")) {
+      log("has following");
+      Map<dynamic, dynamic> followings =
+      usermap["following"] as Map<dynamic, dynamic>;
+      followings.forEach((key, value) {
+        following.add(key);
+      });
+    }
+  }
   Future<void> follow() async {
     if (!following.contains(famous_person["uid"])) {
       DatabaseReference followers_ref = FirebaseDatabase.instance
@@ -233,7 +235,7 @@ class _suggestionState extends State<suggestion> {
           ? map["profile"] = usermap["profile"].toString()
           : null;
       usermap.containsKey("verified")
-          ? map["verified"] = usermap["verified"].toString()
+          ? map["verified"] = usermap["verified"]
           : null;
       followers_ref.set(map);
       DatabaseReference following_ref = FirebaseDatabase.instance
@@ -249,28 +251,9 @@ class _suggestionState extends State<suggestion> {
           ? _map["profile"] = famous_person["profile"].toString()
           : null;
       famous_person.containsKey("verified")
-          ? _map["verified"] = famous_person["verified"].toString()
+          ? _map["verified"] = famous_person["verified"]
           : null;
-      following_ref.set(_map).whenComplete(() {
-        SnackBar snackBar = SnackBar(
-          behavior: SnackBarBehavior.floating,
-          elevation: 0,
-          content: Text(
-            "Followed ${famous_person["nickname"].toString()} 👍",
-            style: GoogleFonts.varelaRound(
-                fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
-          ),
-          margin: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          duration: Duration(seconds: 2),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          backgroundColor: Colors.black87,
-        );
-        ScaffoldMessenger.of(context).showSnackBar(snackBar);
-        setState(() {
-          following.add(famous_person["uid"]);
-        });
-      });
+      following_ref.set(_map).whenComplete(() => setState(()=>following.add(famous_person["uid"])));
     }
   }
   Future<void> unfollow() async {
@@ -288,69 +271,81 @@ class _suggestionState extends State<suggestion> {
           .child(usermap["uid"].toString())
           .child("following")
           .child(famous_person["uid"].toString());
-      following_ref.remove().whenComplete(() {
-        SnackBar snackBar = SnackBar(
-          behavior: SnackBarBehavior.floating,
-          elevation: 0,
-          content: Text(
-            "Unfollowed ${famous_person["nickname"].toString()} 😰😭",
-            style: GoogleFonts.varelaRound(
-                fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
-          ),
-          margin: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          duration: Duration(seconds: 2),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          backgroundColor: Colors.black87,
-        );
-        ScaffoldMessenger.of(context).showSnackBar(snackBar);
-        setState(() {
-          following.remove(famous_person["uid"]);
-        });
-      });
+      following_ref.remove().whenComplete(() => setState(()=>following.remove(famous_person["uid"])));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    bool _following = following.contains(famous_person["uid"].toString()) || followers.contains(usermap["uid"].toString());
     return Container(
-        margin: EdgeInsets.symmetric(horizontal: 10),
-        width: 160,
-        height: 160,
-        padding: EdgeInsets.all(8),
+        margin: EdgeInsets.symmetric(horizontal: 5, vertical: 10),
+        width: 180,
+        height: 180,
+        alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.background,
           shape: BoxShape.rectangle,
           borderRadius: BorderRadius.circular(10),
-          boxShadow: [
-            BoxShadow(
-                color: Theme.of(context).colorScheme.tertiary.withOpacity(0.2),
-                offset: Offset(0.7, 0.7),
-                blurRadius: 2)
-          ],
         ),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            StoryWidget(
-              size: 60,
-              first_spacing: 0,
-              second_spacing: 0,
-              boxDec: famous_person.containsKey("profile")
-                  ? customImageDec(famous_person["profile"].toString())
-                  : defaultImageDec(),
-              spacing_color: Theme.of(context).colorScheme.background,
+            GestureDetector(
+              onTap: (){
+                _following?unfollow():follow();
+                setState(()=>is_animating = true);
+              },
+              child: HeartAnimation(
+                is_animating: is_animating,
+                duration: const Duration(milliseconds: 200),
+                onEnd: () => setState(()=>is_animating = false),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    StoryWidget(
+                      margin: EdgeInsets.zero,
+                      size: 100,
+                      first_spacing: 0,
+                      second_spacing: 0,
+                      colors: [Theme.of(context).colorScheme.background, Theme.of(context).colorScheme.background],
+                      boxDec: famous_person.containsKey("profile") ? customImageDec(famous_person["profile"].toString()) : defaultImageDec(),
+                      spacing_color: Theme.of(context).colorScheme.background,
+                    ),
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child:Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Theme.of(context).colorScheme.background
+                        ),
+                        padding: EdgeInsets.all(4),
+                        child: Container(
+                          width: double.maxFinite,
+                          height: double.maxFinite,
+                          decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _following? Colors.purple: Colors.blue
+                          ),
+                          child: Icon(_following? CupertinoIcons.hand_thumbsup_fill:CupertinoIcons.plus, color: Colors.white, size: 13,),
+                        ),
+                      )
+                    ),
+                  ],
+                ),
+              ),
             ),
-            SizedBox(
-              height: 5,
-            ),
+            Gap(10),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
-                  famous_person["nickname"].toString().length >= 13
-                      ? "${famous_person["nickname"].toString().substring(0, 13)}..."
+                  famous_person["nickname"].toString().length >= 18
+                      ? "${famous_person["nickname"].toString().substring(0, 18)}..."
                       : famous_person["nickname"].toString(),
                   style: GoogleFonts.varelaRound(
                       color: Theme.of(context).colorScheme.primary, fontSize: 13),
@@ -358,49 +353,25 @@ class _suggestionState extends State<suggestion> {
                   softWrap: true,
                   maxLines: 1,
                 ),
-                SizedBox(
-                  width: 5,
-                ),
+                Gap(2),
                 Visibility(
-                  visible: famous_person!["verified"] == true,
-                  child: VerifiedIcon(size: 16,)
+                    visible: famous_person!["verified"] == true,
+                    child: VerifiedIcon(size: 13,)
                 ),
+
               ],
             ),
-            SizedBox(height: 7),
-            Container(
-              height: 27,
-              width: double.maxFinite,
-              decoration:
-                  BoxDecoration(borderRadius: BorderRadius.circular(10)),
-              child: ElevatedButton(
-                onPressed: () => !following.contains(famous_person["uid"])
-                    ? follow()
-                    : unfollow(),
-                style: ButtonStyle(
-                    elevation: MaterialStateProperty.all(0),
-                    backgroundColor:
-                        MaterialStateProperty.resolveWith((states) {
-                      return following.contains(famous_person["uid"])
-                          ? Theme.of(context).colorScheme.tertiary.withOpacity(0.3)
-                          : Colors.blue.withOpacity(1);
-                    }),
-                    shape: MaterialStateProperty.all<RoundedRectangleBorder>(
-                        RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            side: const BorderSide(
-                                width: 0, style: BorderStyle.none)))),
-                child: Text(
-                  following.contains(famous_person["uid"])
-                      ? "Unfollow"
-                      : "Follow",
-                  style: GoogleFonts.varelaRound(
-                      color: Theme.of(context).colorScheme.primary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500),
-                ),
-              ),
-            )
+            Gap(7),
+            Text(
+              "${followers.length} followers",
+              style: GoogleFonts.varelaRound(
+                  color: Theme.of(context).colorScheme.secondary, fontSize: 13),
+              overflow: TextOverflow.ellipsis,
+              softWrap: true,
+              maxLines: 1,
+            ),
+
+
           ],
         ));
   }

@@ -2,13 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer';
 import 'dart:io' as io;
-
+import 'dart:math' as Math;
 import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:gap/gap.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker_plus/image_picker_plus.dart';
@@ -16,9 +17,11 @@ import 'package:lottie/lottie.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'custom_widgets/header_text.dart';
+import 'custom_widgets/text_widgets.dart';
 
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key});
+  var usermap = <dynamic,dynamic>{};
+  ProfilePage({super.key, required this.usermap});
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -27,49 +30,32 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   DatabaseReference user_base = FirebaseDatabase.instance.ref().child("users");
 
-  late SharedPreferences pref;
   Map<String, dynamic> map = {};
-  Map<String, Object> usermap = {};
+  Map<dynamic, dynamic> usermap = {};
 
-  late TextEditingController name_controller,
-      nickname_controller,
+  late TextEditingController name_controller, nickname_controller,
       bio_controller;
   String name = "";
   String nickname = "";
   String bio = "";
+
   bool enable_editing = true;
   bool is_loading = false;
   bool is_edited = false;
 
-  void initializeUserdata() async {
-    final SharedPreferences user_store = await SharedPreferences.getInstance();
-    String gsonString = user_store.getString("userdata").toString();
-    log("user data is : ${gsonString}");
-    map = json.decode(gsonString);
-    map.forEach((key, value) {
-      usermap[key] = value.toString();
-    });
-    setState(() {
-      name = usermap["name"].toString();
-      nickname = usermap["nickname"].toString();
-      if (usermap.containsKey("bio")) {
-        bio = usermap["bio"].toString();
-      }
-      name_controller.text = name;
-      nickname_controller.text = nickname;
-      bio_controller.text = bio;
-    });
-  }
-
   @override
   void initState() {
-    // TODO: implement initState
-    initializeUserdata();
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light.copyWith(
-        systemNavigationBarIconBrightness: Brightness.dark,
-        systemNavigationBarColor: Colors.white,
-        statusBarIconBrightness: Brightness.dark));
     super.initState();
+
+    usermap = widget.usermap;
+
+    name = usermap["name"].toString();
+    nickname = usermap["nickname"].toString();
+    if (usermap.containsKey("bio")) {
+      bio = usermap["bio"].toString();
+    }
+
+
     name_controller = TextEditingController(text: name);
     nickname_controller = TextEditingController(text: nickname);
     bio_controller = TextEditingController(text: bio);
@@ -77,7 +63,6 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   void dispose() {
-    // TODO: implement dispose
     name_controller.dispose();
     nickname_controller.dispose();
     bio_controller.dispose();
@@ -110,6 +95,7 @@ class _ProfilePageState extends State<ProfilePage> {
     toolbarWidgetColor: Colors.white,
     statusBarColor: Colors.black,
   );
+
   SliverGridDelegateWithFixedCrossAxisCount _sliverGrid3Delegate() {
     return const SliverGridDelegateWithFixedCrossAxisCount(
       crossAxisCount: 3,
@@ -122,13 +108,19 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.background,
+      backgroundColor: Theme
+          .of(context)
+          .colorScheme
+          .background,
       body: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           scrollDirection: Axis.vertical,
           child: Column(children: [
             Container(
-              width: MediaQuery.of(context).size.width,
+              width: MediaQuery
+                  .of(context)
+                  .size
+                  .width,
               padding: const EdgeInsets.only(top: 60, left: 9, right: 20),
               height: 90,
               alignment: Alignment.bottomCenter,
@@ -141,20 +133,19 @@ class _ProfilePageState extends State<ProfilePage> {
                       },
                       icon: Icon(
                         Icons.arrow_back_rounded,
-                        color: Theme.of(context).colorScheme.primary,
+                        color: Theme
+                            .of(context)
+                            .colorScheme
+                            .primary,
                       ),
                       iconSize: 30),
                   Expanded(child: Container()),
                 ],
               ),
             ),
-            const SizedBox(
-              height: 20,
-            ),
+            Gap(20),
             HeaderText(text: "Profile"),
-            const SizedBox(
-              height: 30,
-            ),
+            Gap(30),
             Align(
               alignment: Alignment.center,
               child: Container(
@@ -169,98 +160,109 @@ class _ProfilePageState extends State<ProfilePage> {
                         height: double.maxFinite,
                         decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color:Theme.of(context).colorScheme.tertiary,
-                            image: !usermap.containsKey("profile")
-                                ? DecorationImage(
-                                    image: AssetImage(
-                                        "images/illustrations/avatar.png"),
-                                    fit: BoxFit.cover)
-                                : DecorationImage(
-                                    image: NetworkImage(
-                                        usermap["profile"].toString()),
-                                    fit: BoxFit.cover)),
+                            color: Theme
+                                .of(context)
+                                .colorScheme
+                                .tertiary,
+                            image:DecorationImage(
+                                image: NetworkImage(
+                                    usermap["profile"].toString()),
+                                fit: BoxFit.cover)),
                       ),
                     ),
                     Positioned(
                         bottom: 1,
-                        right: 7,
+                        right: 2,
                         child: Container(
-                          width: 27,
-                          height: 27,
-                          decoration: BoxDecoration(
-                            color: Colors.blue,
-                            border: Border.all(color: Colors.white, width: 2),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            !usermap.containsKey("profile")
-                                ? CupertinoIcons.add
-                                : CupertinoIcons.camera_fill,
-                            size: 15,
-                            color: Colors.white,
-                          ),
-                        ))
+                            width: 28,
+                            height: 28,
+                            padding: EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: Theme
+                                  .of(context)
+                                  .colorScheme
+                                  .background,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Container(
+                                width: double.maxFinite,
+                                height: double.maxFinite,
+                                decoration: BoxDecoration(
+                                  color: Colors.blue,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  CupertinoIcons.arrow_2_circlepath,
+                                  size: 15,
+                                  color: Colors.white,
+                                )
+                            )))
                   ],
                 ),
               ),
             ),
-            const SizedBox(
-              height: 40,
-            ),
+            Gap(40),
             Container(
-                margin: EdgeInsets.symmetric(horizontal: 17),
-                child: textInputField(name_controller, "name", false, true,
-                    usermap["name"].toString())),
-            SizedBox(
-              height: 20,
+              margin: const EdgeInsets.symmetric(horizontal: 30),
+              child: inputEditText(
+                  text: "Enter name",
+                  icon: CupertinoIcons.person_fill,
+                  isPasswordType: false,
+                  controller: name_controller,
+                  isEnabled: true),
             ),
+            Gap(10),
             Container(
-                margin: EdgeInsets.symmetric(horizontal: 17),
-                child: textInputField(nickname_controller, "nickname", false,
-                    true, usermap["nickname"].toString())),
-            SizedBox(
-              height: 20,
+              margin: const EdgeInsets.symmetric(horizontal: 30),
+              child: inputEditText(
+                  text: "Enter nickname",
+                  icon: CupertinoIcons.grid,
+                  isPasswordType: false,
+                  controller: nickname_controller,
+                  isEnabled: true),
             ),
+            Gap(10),
             Container(
-                margin: EdgeInsets.symmetric(horizontal: 17),
-                child: textInputField(bio_controller, "bio", true, false,
-                    usermap["bio"].toString())),
-            SizedBox(
-              height: 30,
+              margin: const EdgeInsets.symmetric(horizontal: 30),
+              child: inputEditText(
+                  text: "Enter bio",
+                  icon: CupertinoIcons.doc_person,
+                  isPasswordType: false,
+                  single_line: false,
+                  controller: bio_controller,
+                  isEnabled: true),
             ),
+            Gap(30),
             GestureDetector(
               onTap: () async {
                 update_profile();
               },
               child: Container(
-                margin: EdgeInsets.symmetric(horizontal: 17),
-                height: 40,
+                margin: EdgeInsets.symmetric(horizontal: 30),
+                height: 45,
                 width: double.maxFinite,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                    color: is_edited || is_loading
-                        ? Colors.blue
-                        : Theme.of(context).colorScheme.tertiary,
-                    borderRadius: BorderRadius.circular(15)),
+                    color: Colors.blue,
+                    borderRadius: BorderRadius.circular(25)),
                 child: !is_loading
                     ? Text(
-                        "Save",
-                        style: GoogleFonts.varelaRound(
-                            color: is_edited
-                                ? Colors.white
-                                : Theme.of(context).colorScheme.secondary,
-                            fontWeight: FontWeight.bold),
-                      )
+                  "Save",
+                  style: GoogleFonts.varelaRound(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold),
+                )
                     : Lottie.asset("lottie/loading_1.json",
-                        width: double.maxFinite,
-                        height: double.maxFinite,
-                        fit: BoxFit.contain,
-                        repeat: true),
+                    width: double.maxFinite,
+                    height: double.maxFinite,
+                    fit: BoxFit.contain,
+                    repeat: true),
               ),
             )
           ])),
     );
   }
+
 
   Future<void> pick_image() async {
     ImagePickerPlus picker = ImagePickerPlus(context);
@@ -268,8 +270,14 @@ class _ProfilePageState extends State<ProfilePage> {
     SelectedImagesDetails? details = await picker.pickImage(
         galleryDisplaySettings: GalleryDisplaySettings(
             appTheme: AppTheme(
-                focusColor: Theme.of(context).colorScheme.primary,
-                primaryColor: Theme.of(context).colorScheme.background),
+                focusColor: Theme
+                    .of(context)
+                    .colorScheme
+                    .primary,
+                primaryColor: Theme
+                    .of(context)
+                    .colorScheme
+                    .background),
 
             gridDelegate: _sliverGrid3Delegate()),
         source: ImageSource.gallery,
@@ -278,12 +286,11 @@ class _ProfilePageState extends State<ProfilePage> {
       crop_image(details.selectedFiles[0].selectedFile.path);
     }
   }
-
   Future<void> crop_image(String file_path) async {
     CroppedFile? croppedFile = await ImageCropper().cropImage(
         sourcePath: file_path,
         aspectRatioPresets:
-            io.Platform.isAndroid ? android_preset : other_preset,
+        io.Platform.isAndroid ? android_preset : other_preset,
         uiSettings: [
           android_ui_settings,
           IOSUiSettings(title: "Crop Image"),
@@ -294,10 +301,91 @@ class _ProfilePageState extends State<ProfilePage> {
     String image = "";
     if (croppedFile != null) {
       String cropped_file_path = croppedFile.path;
-      upload_image(cropped_file_path);
+      show_profile_will_now_be_updated(cropped_file_path);
     }
   }
-
+  void show_profile_will_now_be_updated(final String profile){
+    showModalBottomSheet(
+        context: context,
+        enableDrag: false,
+        isDismissible: false,
+        isScrollControlled: true,
+        backgroundColor: Theme.of(context).colorScheme.brightness == Brightness.light? Theme.of(context).colorScheme.tertiary: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+        builder: (context) => SingleChildScrollView(
+            scrollDirection: Axis.vertical,
+            padding:EdgeInsets.only(left: 15, right: 15),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Gap(20),
+                Container(
+                  width: double.maxFinite,
+                  height: 150,
+                  decoration: BoxDecoration(
+                    image: DecorationImage(image: AssetImage("images/illustrations/account-details-changed.png"),
+                        fit: BoxFit.contain),
+                  ),
+                ),
+                Gap(10),
+                Text(
+                  "Change profile photo",
+                  style: GoogleFonts.varelaRound(
+                      color: Theme.of(context).colorScheme.primary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700),
+                ),
+                Gap(10),
+                Text(
+                  "Do you want to change profile photo?",
+                  style: GoogleFonts.varelaRound(
+                      color: Theme.of(context).colorScheme.secondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500),
+                ),
+                Gap(20),
+                GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context);
+                    upload_image(profile);
+                  },
+                  child: Container(
+                    margin: EdgeInsets.symmetric(horizontal: 30),
+                    height: 35,
+                    width: double.maxFinite,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        color: Colors.blue,
+                        borderRadius: BorderRadius.circular(25)),
+                    child:Text(
+                      "Yes",
+                      style: GoogleFonts.varelaRound( fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+                Gap(15),
+                GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context);
+                  },
+                  child: Container(
+                    margin: EdgeInsets.symmetric(horizontal: 30),
+                    height: 35,
+                    width: double.maxFinite,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        color: Colors.blue,
+                        borderRadius: BorderRadius.circular(25)),
+                    child:Text(
+                      "No",
+                      style: GoogleFonts.varelaRound( fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+                Gap(20),
+              ],
+            )));
+  }
   Future<void> upload_image(String profile) async {
     Reference storage_ref = FirebaseStorage.instance
         .ref()
@@ -305,143 +393,352 @@ class _ProfilePageState extends State<ProfilePage> {
         .child(usermap["uid"].toString() + ".jpg");
     UploadTask task = storage_ref.putFile(io.File(profile));
     TaskSnapshot snap = await task.whenComplete(() {});
-    SnackBar snackBar = SnackBar(
-      behavior: SnackBarBehavior.floating,
-      elevation: 0,
-      content: Text(
-        "Updating Profile Photo",
-        style: GoogleFonts.varelaRound(
-            fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
-      ),
-      margin: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      duration: Duration(seconds: 5),
-      action: SnackBarAction(
-          label: "Close",
-          onPressed: () => ScaffoldMessenger.of(context).clearSnackBars(),
-          textColor: Colors.white),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      backgroundColor: Colors.blue,
-    );
-    ScaffoldMessenger.of(context).showSnackBar(snackBar);
     if (snap.state == TaskState.success) {
-      final String url = await storage_ref.getDownloadURL();
-      DefaultCacheManager().emptyCache();
-      usermap["profile"] = url;
-      int completed = 0;
-      usermap.forEach((key, value) async {
-        if (key != "followers" && key != "friends" && key != "following") {
-          await user_base
-              .child(usermap["uid"].toString())
-              .child(key)
-              .set(value)
-              .whenComplete(() async {
-            completed++;
-            if (completed == usermap.keys.length) {
-              await saveUserData(usermap);
-              await Future.delayed(const Duration(seconds: 2));
-              setState(() {
-                is_loading = false;
-                enable_editing = true;
-              });
-            }
-          });
-        }
-      });
+      await DefaultCacheManager().emptyCache();
+      show_changed_profile_picture();
       setState(() {});
-      SnackBar timeout = SnackBar(
-        behavior: SnackBarBehavior.floating,
-        elevation: 0,
-        content: Text(
-          "Updated Profile photo👍",
-          style: GoogleFonts.varelaRound(
-              fontSize: 13, color: Colors.white, fontWeight: FontWeight.w500),
-        ),
-        margin: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        duration: Duration(seconds: 5),
-        action: SnackBarAction(
-            label: "Close",
-            onPressed: () => ScaffoldMessenger.of(context).clearSnackBars(),
-            textColor: Colors.blue),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        backgroundColor: Colors.blue,
-      );
-      ScaffoldMessenger.of(context).showSnackBar(timeout);
     }
-    if (snap.state == TaskState.error || snap.state == TaskState.canceled || snap.state == TaskState.paused) {
-      SnackBar timeout = SnackBar(
-        behavior: SnackBarBehavior.floating,
-        elevation: 0,
-        content: Text(
-          "Could not update profile photo",
-          style: GoogleFonts.varelaRound(
-              fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
-        ),
-        margin: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        duration: Duration(seconds: 5),
-        action: SnackBarAction(
-            label: "Close",
-            onPressed: () => ScaffoldMessenger.of(context).clearSnackBars(),
-            textColor: Colors.white),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        backgroundColor: Colors.blue,
-      );
-      ScaffoldMessenger.of(context).showSnackBar(timeout);
+    if (snap.state == TaskState.error || snap.state == TaskState.canceled) {
+      show_could_not_change_profile_picture();
     }
+  }
+  void show_changed_profile_picture(){
+    showModalBottomSheet(
+        context: context,
+        enableDrag: true,
+        isDismissible: true,
+        isScrollControlled: true,
+        backgroundColor: Theme.of(context).colorScheme.brightness == Brightness.light? Theme.of(context).colorScheme.tertiary: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+        builder: (context) => SingleChildScrollView(
+            scrollDirection: Axis.vertical,
+            padding:EdgeInsets.only(left: 15, right: 15),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Gap(20),
+                Container(
+                  width: double.maxFinite,
+                  height: 150,
+                  decoration: BoxDecoration(
+                    image: DecorationImage(image: AssetImage("images/illustrations/created-account.png"),
+                        fit: BoxFit.contain),
+                  ),
+                ),
+                Gap(10),
+                Text(
+                  "Changed Profile Picture",
+                  style: GoogleFonts.varelaRound(
+                      color: Theme.of(context).colorScheme.primary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700),
+                ),
+                Gap(10),
+                Text(
+                  "Your profile picture has been changed",
+                  style: GoogleFonts.varelaRound(
+                      color: Theme.of(context).colorScheme.secondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500),
+                ),
+                Gap(20),
+                GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context);
+                  },
+                  child: Container(
+                    margin: EdgeInsets.symmetric(horizontal: 30),
+                    height: 35,
+                    width: double.maxFinite,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        color: Colors.blue,
+                        borderRadius: BorderRadius.circular(25)),
+                    child:Text(
+                      "Close",
+                      style: GoogleFonts.varelaRound( fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+                Gap(20),
+              ],
+            )));
+  }
+  void show_could_not_change_profile_picture(){
+    showModalBottomSheet(
+        context: context,
+        enableDrag: true,
+        isDismissible: true,
+        isScrollControlled: true,
+        backgroundColor: Theme.of(context).colorScheme.brightness == Brightness.light? Theme.of(context).colorScheme.tertiary: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+        builder: (context) => SingleChildScrollView(
+            scrollDirection: Axis.vertical,
+            padding:EdgeInsets.only(left: 15, right: 15),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Gap(20),
+                Container(
+                  width: double.maxFinite,
+                  height: 150,
+                  decoration: BoxDecoration(
+                    image: DecorationImage(image: AssetImage("images/illustrations/jinx.png"),
+                        fit: BoxFit.contain),
+                  ),
+                ),
+                Gap(10),
+                Text(
+                  "Could not update profile",
+                  style: GoogleFonts.varelaRound(
+                      color: Theme.of(context).colorScheme.primary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700),
+                ),
+                Gap(10),
+                Text(
+                  "Couldn't update profile. Check your internet connection",
+                  style: GoogleFonts.varelaRound(
+                      color: Theme.of(context).colorScheme.secondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500),
+                ),
+                Gap(20),
+                GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context);
+
+                  },
+                  child: Container(
+                    margin: EdgeInsets.symmetric(horizontal: 30),
+                    height: 35,
+                    width: double.maxFinite,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        color: Colors.blue,
+                        borderRadius: BorderRadius.circular(25)),
+                    child:Text(
+                      "Close",
+                      style: GoogleFonts.varelaRound( fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+                Gap(20),
+              ],
+            )));
   }
 
   Future<void> update_profile() async {
-    if (name_controller.text.trim() != "" && nickname_controller.text != "") {
-      if (!is_loading) {
+    if (!is_loading) {
+      if (name_controller.text.trim() != "" && nickname_controller.text != "") {
+        final String name = name_controller.text.toString();
+        final String nickname = nickname_controller.text.toString();
+        final String bio = bio_controller.text.toString();
         setState(() {
           is_loading = true;
           enable_editing = false;
         });
-        int completed = 0;
-        usermap.forEach((key, value) async {
-          if (key != "followers" && key != "friends" && key != "following") {
-            await user_base
-                .child(usermap["uid"].toString())
-                .child(key)
-                .set(value)
-                .whenComplete(() async {
-              completed++;
-              if (completed == usermap.keys.length) {
-                await saveUserData(usermap);
-                Timer(Duration(seconds: 5), () {
-                  setState(() {
-                    is_loading = false;
-                    enable_editing = true;
-                  });
-                  SnackBar snackBar = SnackBar(
-                    behavior: SnackBarBehavior.floating,
-                    margin: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    elevation: 0,
-                    content: Text(
-                      "Updated profile 👍",
-                      style: GoogleFonts.varelaRound(
-                          fontSize: 13,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600),
-                    ),
-                    duration: Duration(seconds: 2),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                    backgroundColor: Colors.black87,
-                  );
-                  ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                });
-              }
-            });
-          } else {
-            completed++;
+        //check if nickname detail changed:
+        bool nickname_changed = nickname != usermap["nickname"].toString();
+        if(nickname_changed){
+          bool available =  await check_if_nickname_is_available(nickname);
+          if(available){
+            update_details(name, bio, nickname);
           }
-        });
+          else{
+            show_nickname_exists(nickname);
+            setState(() {
+              is_loading = false;
+            });
+            nickname_controller.text = usermap["nickname"].toString();
+          }
+
+        }
+        else{
+          update_details(name, bio, nickname);
+        }
 
       }
     }
   }
+  Future<void> update_details(final String name,bio, nickname) async{
+    final _usermap = usermap;
+    _usermap["name"] = name;
+    _usermap["nickname"] = nickname.toString();
+    if(bio.toString() != ""){
+      _usermap["bio"] = bio.toString();
+    }
+    int completed = 0;
+    _usermap.forEach((key, value) async {
+      if (key != "followers" && key != "friends" && key != "following") {
+        await user_base
+            .child(_usermap["uid"].toString())
+            .child(key)
+            .set(value)
+            .whenComplete(() async {
+          completed++;
+          if (completed == usermap.keys.length) {
+            await saveUserData(usermap);
+            Future.delayed(const Duration(seconds: 2));
+            setState(() {
+              is_loading = false;
+              enable_editing = true;
+            });
+            show_updated_account();
+          }
+        });
+      } else {
+        completed++;
+      }
+    });
+  }
+  Future<bool> check_if_nickname_is_available(String _nickname) async {
+    bool nickname_available = true;
+    await FirebaseDatabase.instance.ref("users").once(DatabaseEventType.value).then((value){
+      DataSnapshot snapshot = value.snapshot;
+      for(final snap in snapshot.children){
+        final user = snap.value as Map<dynamic,dynamic>;
 
-  Future<void> saveUserData(Map<String, Object> gson) async {
+        if(user["nickname"].toString() == _nickname && user["uid"].toString() != usermap["uid"].toString()){
+          nickname_available = false;
+        }
+      }
+    });
+    return nickname_available;
+  }
+
+
+  void show_nickname_exists(final String nickname){
+    var random= Math.Random();
+    int index = 1 + random.nextInt(2);
+    showModalBottomSheet(
+        context: context,
+        enableDrag: true,
+        isDismissible: true,
+        isScrollControlled: true,
+        backgroundColor: Theme.of(context).colorScheme.brightness == Brightness.light? Theme.of(context).colorScheme.tertiary: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+        builder: (context) => SingleChildScrollView(
+            scrollDirection: Axis.vertical,
+            padding:EdgeInsets.only(left: 15, right: 15),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Gap(20),
+                Container(
+                  width: double.maxFinite,
+                  height: 150,
+                  decoration: BoxDecoration(
+                    image: DecorationImage(image: AssetImage("images/illustrations/profile-exists-$index.png"),
+                        fit: BoxFit.contain),
+                  ),
+                ),
+                Gap(10),
+                Text(
+                  "Nickname is taken",
+                  style: GoogleFonts.varelaRound(
+                      color: Theme.of(context).colorScheme.primary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700),
+                ),
+                Gap(10),
+                Text(
+                  "nickname @$nickname has been taken",
+                  style: GoogleFonts.varelaRound(
+                      color: Theme.of(context).colorScheme.secondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500),
+                ),
+                Gap(20),
+                GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context);
+                  },
+                  child: Container(
+                    margin: EdgeInsets.symmetric(horizontal: 30),
+                    height: 35,
+                    width: double.maxFinite,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        color: Colors.blue,
+                        borderRadius: BorderRadius.circular(25)),
+                    child:Text(
+                      "Close",
+                      style: GoogleFonts.varelaRound( fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+                Gap(20),
+              ],
+            )));
+  }
+  void show_updated_account(){
+    showModalBottomSheet(
+        context: context,
+        enableDrag: true,
+        isDismissible: true,
+        isScrollControlled: true,
+        backgroundColor: Theme.of(context).colorScheme.brightness == Brightness.light? Theme.of(context).colorScheme.tertiary: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+        builder: (context) => SingleChildScrollView(
+            scrollDirection: Axis.vertical,
+            padding:EdgeInsets.only(left: 15, right: 15),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Gap(20),
+                Container(
+                  width: double.maxFinite,
+                  height: 150,
+                  decoration: BoxDecoration(
+                    image: DecorationImage(image: AssetImage("images/illustrations/created-account.png"),
+                        fit: BoxFit.contain),
+                  ),
+                ),
+                Gap(10),
+                Text(
+                  "Updated Your Profile",
+                  style: GoogleFonts.varelaRound(
+                      color: Theme.of(context).colorScheme.primary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700),
+                ),
+                Gap(10),
+                Text(
+                  "Updated your profile successfully",
+                  style: GoogleFonts.varelaRound(
+                      color: Theme.of(context).colorScheme.secondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500),
+                ),
+                Gap(20),
+                GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context);
+                    Future.delayed(const Duration(seconds: 1));
+                    Navigator.of(context).pop();
+                  },
+                  child: Container(
+                    margin: EdgeInsets.symmetric(horizontal: 30),
+                    height: 35,
+                    width: double.maxFinite,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        color: Colors.blue,
+                        borderRadius: BorderRadius.circular(25)),
+                    child:Text(
+                      "Done",
+                      style: GoogleFonts.varelaRound( fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+                Gap(20),
+              ],
+            )));
+  }
+
+
+  Future<void> saveUserData(Map<dynamic,dynamic> gson) async {
     final SharedPreferences user_store = await SharedPreferences.getInstance();
     List saved_users = [];
     if (user_store.containsKey("saved_users")) {
@@ -460,49 +757,5 @@ class _ProfilePageState extends State<ProfilePage> {
       user_store.setString("saved_users", json.encode(saved_users));
     }
     user_store.setString("userdata", json.encode(gson));
-  }
-
-  Widget textInputField(TextEditingController controller, String hint,
-      bool auto_correct, bool single_line, String source_value) {
-    return TextField(
-      controller: controller,
-      enableSuggestions: true,
-      onChanged: (new_value) {
-        setState(() {
-          usermap[hint] = new_value.trim().toString();
-        });
-        if (new_value.isEmpty) {
-          setState(() {
-            is_edited = false;
-          });
-        } else {
-          setState(() {
-            is_edited = true;
-          });
-        }
-      },
-      readOnly: !enable_editing,
-      obscureText: false,
-      autocorrect: auto_correct,
-      maxLines: !single_line ? 5 : 1,
-      textInputAction: TextInputAction.unspecified,
-      cursorColor: Colors.blue,
-      style: GoogleFonts.varelaRound(
-          color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w500),
-      decoration: InputDecoration(
-        contentPadding: EdgeInsets.symmetric(
-            horizontal: 10, vertical: !single_line ? 10 : 4),
-        prefixText: hint + ": ",
-        prefixStyle: GoogleFonts.varelaRound(
-            color: Theme.of(context).colorScheme.secondary, fontWeight: FontWeight.w500),
-        hintStyle: GoogleFonts.varelaRound( color: Theme.of(context).colorScheme.secondary, fontWeight: FontWeight.w500),
-        filled: true,
-        fillColor: Theme.of(context).colorScheme.tertiary,
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(15),
-            borderSide: BorderSide(width: 0, style: BorderStyle.none)),
-        floatingLabelBehavior: FloatingLabelBehavior.never,
-      ),
-    );
   }
 }

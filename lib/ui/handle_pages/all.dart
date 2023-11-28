@@ -6,6 +6,8 @@ import "package:flutter/cupertino.dart";
 import "package:flutter/material.dart";
 import "package:flutter_cache_manager/flutter_cache_manager.dart";
 import "package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart";
+import "package:gap/gap.dart";
+import 'package:axel_project/classes/video_thumb.dart';
 import "package:google_fonts/google_fonts.dart";
 import "package:lottie/lottie.dart";
 import "package:shared_preferences/shared_preferences.dart";
@@ -32,18 +34,24 @@ class _AllPostsState extends State<AllPosts> {
     });
   }
 
-  Future<String> getVideoThumbnail(String video_file) async {
-    final thumbnail = await VideoThumbnail.thumbnailData(
-        video: video_file, imageFormat: ImageFormat.JPEG, quality: 70);
-    return base64UrlEncode(thumbnail!.toList());
+  Future<String> video_thumbnail(String video_file) async {
+    final _thumbnail = await CachedThumbnail.get_thumbnail_data(video_file);
+    if(_thumbnail.isNotEmpty && _thumbnail != null){
+      log("using saved thumbnail");
+      return base64UrlEncode(_thumbnail);
+    }
+    else{
+      log("loading_thumbnail");
+      final thumbnail = await VideoThumbnail.thumbnailData(video: video_file, imageFormat: ImageFormat.JPEG, quality: 60);
+      var bytes = base64UrlEncode(thumbnail!.toList());
+      CachedThumbnail.save_thumbnail_data(video_file, thumbnail!.toList());
+      return bytes;
+    }
+
   }
 
   bool isImage(String file_path) {
-    bool is_image = false;
-    if (file_path.contains(".IMG")) {
-      is_image = true;
-    }
-    return is_image;
+    return file_path.contains(".IMG?");
   }
 
   @override
@@ -66,41 +74,65 @@ class _AllPostsState extends State<AllPosts> {
   @override
   Widget build(BuildContext context) {
     return posts.length != 0
-        ? GridView.builder(
-      padding: const EdgeInsets.symmetric(horizontal:2),
+        ? Container(
+          child: GridView.builder(
+      padding: const EdgeInsets.symmetric(horizontal:0),
        gridDelegate: items_delegate(),
-        itemCount: posts.length,
-        physics: NeverScrollableScrollPhysics(),
-        itemBuilder: (context, index) {
-          String attachment = posts[index]["attachment"].toString();
-          return Stack(
-            children: [
-              FutureBuilder(
-                future: loadCacheImage(attachment),
-                builder: (context, snapshot) {
-                  return snapshot.hasData? Image.file(
-                    fit: BoxFit.cover,
-                    width: double.maxFinite,
-                    height: double.maxFinite,
-                    snapshot.requireData,
-                  ):Container(width: double.maxFinite, height: double.maxFinite, color: Theme.of(context).colorScheme.tertiary,);
-                }
-              ),
-            ],
-          );
-        },
-    )
+          itemCount: posts.length,
+          physics: NeverScrollableScrollPhysics(),
+          itemBuilder: (context, index) {
+            var attachment = jsonDecode(posts[index]["attachment"].toString());
+
+            return Stack(
+              children: [
+                isImage(attachment[0])? FutureBuilder(
+                  future: loadCacheImage(attachment[0]),
+                  builder: (context, snapshot) {
+                    return snapshot.hasData? Image.file(
+                      fit: BoxFit.cover,
+                      width: double.maxFinite,
+                      height: double.maxFinite,
+                      snapshot.requireData,
+                    ):Container(width: double.maxFinite, height: double.maxFinite, color: Theme.of(context).colorScheme.tertiary,);
+                  }
+                ):
+                FutureBuilder(
+                    future: video_thumbnail(attachment[0]),
+                    builder: (context, snapshot) {
+                      return snapshot.hasData? Image.memory(
+                        base64Decode(snapshot.requireData),
+                        fit: BoxFit.cover,
+                        width: double.maxFinite,
+                        height: double.maxFinite,
+                      ):Container(width: double.maxFinite, height: double.maxFinite, color: Theme.of(context).colorScheme.tertiary,);
+                    }
+                ),
+                Positioned(
+                    top: 7,
+                    right: 7,
+                    child: Visibility(
+                      visible: attachment.length>1 || !isImage(attachment[0]),
+                        child: Icon(!isImage(attachment[0])?CupertinoIcons.play_arrow:CupertinoIcons.square_fill_on_square_fill,  color:Colors.white, size: 22,)))
+              ],
+            );
+          },
+    ),
+        )
         : Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Lottie.asset("lottie/nothin.json",
-                    repeat: true,
-                    width: MediaQuery.of(context).size.width,
-                    height: 200,
-                    fit: BoxFit.contain),
+                Container(
+                  width: double.maxFinite,
+                  height: 170,
+                  decoration: BoxDecoration(
+                    image: DecorationImage(image: AssetImage("images/illustrations/no-post.png"),
+                        fit: BoxFit.contain),
+                  ),
+                ),
+                Gap(10),
                 Text(
-                  "No Posts Available",
+                  "No Post 😥",
                   textAlign: TextAlign.center,
                   style: GoogleFonts.varelaRound(
                       fontSize: 15,
@@ -127,13 +159,16 @@ class _AllPostsState extends State<AllPosts> {
         final Map<dynamic, dynamic> source_map = child.value as Map<dynamic, dynamic>; // source_map is = to the map(post)
         List attachments = jsonDecode(source_map["attachments"].toString()); //get all attachments in the post
         DataSnapshot likes_snapshot = child.child("likes");
-        print(likes_snapshot.children.length);
-        for(final attachment in attachments){
-          var post = <dynamic, dynamic>{"uid": child.key, "time": source_map["time"].toString(), "name": source_map["name"].toString(), "profile": source_map["profile"]};
-          post["attachment"] = attachment.toString();
-          post["likes"] = likes_snapshot.children.length;
-          post_list.add(post);
-        }
+        var post = <dynamic, dynamic>{"uid": child.key, "time": source_map["time"].toString(), "name": source_map["name"].toString(), "profile": source_map["profile"]};
+        post["attachment"] =source_map['attachments'].toString();
+        post["likes"] = likes_snapshot.children.length;
+        post_list.add(post);
+        // for(final attachment in attachments){
+        //   var post = <dynamic, dynamic>{"uid": child.key, "time": source_map["time"].toString(), "name": source_map["name"].toString(), "profile": source_map["profile"]};
+        //   post["attachment"] = attachment.toString();
+        //   post["likes"] = likes_snapshot.children.length;
+        //   post_list.add(post);
+        // }
       }
       list = post_list;
       list.sort((a, b) => b["time"].toString().compareTo(a["time"].toString()));
@@ -166,7 +201,8 @@ class _AllPostsState extends State<AllPosts> {
 
   }
   Future<io.File>loadCacheImage(String url) async{
-    io.File cahce_file = await DefaultCacheManager().getSingleFile(url);
-    return cahce_file;
+    io.File cache_file = await DefaultCacheManager().getSingleFile(url);
+    return cache_file;
   }
+
 }
