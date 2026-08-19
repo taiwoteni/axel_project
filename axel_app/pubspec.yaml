@@ -8,7 +8,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.0.5 <4.0.0'
+  sdk: '>=3.8.0 <4.0.0'
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -49,12 +49,17 @@ dependencies:
   path: ^1.6.4
   video_thumbnail: ^0.5.3
   ffmpeg_kit_flutter: ^6.0.3
-  intl: ^0.18.0
+  intl: ^0.20.2
   provider:
   flutter_cache_manager: ^3.3.1
   hive: ^2.2.3
   hive_flutter: ^1.1.0
   flutter_svg: ^2.0.9
+
+  # Backend (axel_backend) client: REST + WebSockets. Replaces direct Firebase
+  # access for migrated features (chat).
+  http: ^1.2.0
+  web_socket_channel: ^2.4.5
 
 
 
