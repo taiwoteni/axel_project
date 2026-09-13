@@ -7,14 +7,16 @@ import 'package:intl/intl.dart';
 import 'custom_widgets/frosted_glass.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lottie/lottie.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:audioplayers/audioplayers.dart';
+
+import 'package:axel_project/data/repositories/auth_repository.dart';
+import 'package:axel_project/data/repositories/chat_repository.dart';
+import 'package:axel_project/models/chat_message.dart';
 
 import 'custom_widgets/image_decorations.dart';
 import 'custom_widgets/story_widget.dart';
@@ -38,19 +40,18 @@ class _ChatState extends State<Chat> {
   bool has_typed = false;
   double pixels = 0;
 
-  DatabaseReference my_end = FirebaseDatabase.instance.ref("chats");
-  DatabaseReference their_end = FirebaseDatabase.instance.ref("chats");
-
-  late StreamSubscription<DatabaseEvent> chats_event;
+  late ChatRepository _repo;
+  final AuthRepository _auth = AuthRepository();
+  StreamSubscription<ChatMessage>? _messageSub;
+  final Set<String> _readKeys = {};
 
   @override
   void initState() {
     chat_controller = TextEditingController();
     friend = widget.friend;
     usermap = widget.usermap;
-    their_end = FirebaseDatabase.instance.ref("chats").child(friend["uid"].toString()).child(usermap["uid"].toString());
-    my_end = FirebaseDatabase.instance.ref("chats").child(usermap["uid"].toString()).child(friend["uid"].toString());
-    fetch_chats();
+    _repo = ChatRepository(friend["uid"].toString());
+    _init();
     chats_scroll_controller.addListener(() {
       setState(() {
         pixels = chats_scroll_controller.position.pixels;
@@ -69,6 +70,8 @@ class _ChatState extends State<Chat> {
   
   @override
   void dispose() {
+    _messageSub?.cancel();
+    _repo.dispose();
     chat_controller.dispose();
     chats_scroll_controller.removeListener(() { });
     chats_scroll_controller.dispose();
@@ -430,65 +433,70 @@ class _ChatState extends State<Chat> {
 
 
   }
-  Future<void> fetch_chats()async{
-    chats_event = my_end.onValue.listen((event) {
-      bool has_unseen_messages = false;
-      var _chats = <Map<dynamic,dynamic>>[];
-      DataSnapshot overall_snapshot = event.snapshot;
-      for(final single_snapshot in overall_snapshot.children){
-        var _chat = single_snapshot.value as Map<dynamic,dynamic>;
-        if(_chat.containsKey("seen")){}
-        else{
-          if(_chat["uid"].toString() == friend["uid"].toString())
-          has_unseen_messages = true;
+  // Grab a backend auth token (from the existing Firebase session) then load chats.
+  Future<void> _init() async {
+    await _auth.ensureToken();
+    await fetch_chats();
+  }
+
+  void _scrollToBottom() {
+    if (chats_scroll_controller.hasClients) {
+      chats_scroll_controller.animateTo(
+        chats_scroll_controller.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeIn,
+      );
+    }
+  }
+
+  Future<void> fetch_chats() async {
+    // 1) history over REST
+    final history = await _repo.history();
+    if (!mounted) return;
+    setState(() {
+      chats = history.map((m) => m.toMap()).toList();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+
+    // 2) live delivery over the WebSocket gateway
+    _messageSub = _repo.liveMessages().listen((msg) {
+      if (!mounted) return;
+      final map = msg.toMap();
+      final index = chats.indexWhere((c) => c["key"].toString() == msg.key);
+      setState(() {
+        if (index >= 0) {
+          chats[index] = map; // update (e.g. self-echo)
+        } else {
+          chats.add(map);
         }
-        _chats.add(_chat);
-      }
-      _chats.sort((a, b) => a["time"].toString().compareTo(b["time"].toString()),);
-      chats = _chats;
-      setState(() {});
-      chats_scroll_controller.animateTo(chats_scroll_controller.position.maxScrollExtent, duration: const Duration(milliseconds: 300), curve: Curves.easeIn);
-      if(has_unseen_messages){
+        chats.sort((a, b) => a["time"].toString().compareTo(b["time"].toString()));
+      });
+      if (msg.uid != usermap["uid"].toString()) {
         Player.play_asset_sound_with_volume("audio/new_message.mp3", 0.7);
       }
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     });
   }
-  Future<void> send(final String messsage)async{
-    var chat = <dynamic,dynamic>{
-      "name":usermap["name"].toString(),
-      "time":DateTime.now().toString(),
-      "uid":usermap["uid"].toString(),
-      "type":"text",
-      "message":messsage,
-      "key":FirebaseDatabase.instance.ref().child("chats").push().key.toString()
-    };
-    if(usermap.containsKey("profile")){
-      chat["profile"] = usermap["profile"].toString();
-    }
-    if(usermap.containsKey("verified")){
-      chat["verified"] = usermap["verified"].toString();
-    }
-    
-    my_end.child(chat["key"].toString()).set(chat);
-    their_end.child(chat["key"].toString()).set(chat).whenComplete(() {
-      setState(() {
-        chat_controller.text = "";
-      });
-      Player.play_asset_sound_with_volume("audio/bubble.mp3", 0.7);
+
+  Future<void> send(final String messsage) async {
+    _repo.send(messsage); // server persists + echoes back over the socket
+    setState(() {
+      chat_controller.text = "";
+      has_typed = false;
     });
+    Player.play_asset_sound_with_volume("audio/bubble.mp3", 0.7);
     FocusScope.of(context).unfocus();
-
-
   }
-  Future<void>mark_as_read(Map<dynamic, dynamic> chat)async{
-    var _chat = chat;
-    _chat["seen"] = DateTime.now().toString();
-    DatabaseReference my_end = FirebaseDatabase.instance.ref("chats").child(usermap["uid"].toString()).child(friend["uid"].toString());
-    DatabaseReference their_end = FirebaseDatabase.instance.ref("chats").child(friend["uid"].toString()).child(usermap["uid"].toString());
 
-    my_end.child(_chat["key"].toString()).set(_chat);
-    their_end.child(_chat["key"].toString()).set(_chat);
-
+  Future<void> mark_as_read(Map<dynamic, dynamic> chat) async {
+    final key = chat["key"].toString();
+    if (_readKeys.contains(key)) return; // avoid re-POSTing on every rebuild
+    _readKeys.add(key);
+    try {
+      await _repo.markRead(key);
+    } catch (_) {
+      _readKeys.remove(key);
+    }
   }
 
 
